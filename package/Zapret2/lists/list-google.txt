@@ -20,5 +20,3 @@ play.google.com
 google.ru
 fonts.googleapis.com
 www.gstatic.com
-youtube.com
-rutracker.org

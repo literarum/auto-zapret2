@@ -346,6 +346,14 @@ function Show-ZapretMenuDnsSettings {
     finally { $script:dnsMenuStatusCache=$null }
 }
 function Invoke-ZapretMenuAction([int]$Selection) {
+    # Внутри Adaptive Suite службой и версиями управляет только общий движок:
+    # отдельное удаление или обновление оставило бы установку в рассогласованном виде.
+    if ($Selection -in @(2,6,13,111) -and [IO.File]::Exists((Join-Path (Split-Path -Parent $root) 'InstallReceipt.json'))) {
+        Clear-ZapretMenu
+        Write-Host 'Этим управляет окно Zapret2: там можно выключить, обновить или удалить комплект.' -ForegroundColor Yellow
+        Wait-ZapretMenu
+        return
+    }
     switch ($Selection) {
         1 { Install-ZapretMenuService }
         2 { Clear-ZapretMenu; Invoke-ZapretMenuOperation service Remove { Remove-ZapretServiceConfiguration -Root $root }; Wait-ZapretMenu }

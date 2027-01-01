@@ -1,411 +1,253 @@
-﻿param([ValidateSet('Run','Recover','SelfTest','Audit','Force','PackageTest')][string]$Mode='Run')
+﻿param([ValidateSet('Run','Recover','Force','Audit','Maintain')][string]$Mode='Run',[string]$Feed='')
+# Run     - проверить сайты и при необходимости подобрать стратегию (быстро: до первой полностью рабочей)
+# Force   - полный перебор всех стратегий по команде пользователя
+# Recover - завершить прерванный подбор и поднять службу, если она пропала
+# Maintain - раз в день: свежий список IP-адресов и установка новой версии
+# Audit   - только проверить сайты, ничего не меняя
 $ErrorActionPreference='Stop'
-$base=$PSScriptRoot
-$root=Join-Path (Split-Path -Parent $base) 'Zapret2'
-$manifestPath=Join-Path $base 'Manifest.json'
-$active=Join-Path $root 'runtime\service.txt'
-$exe=Join-Path $root 'bin\winws2.exe'
-$reg='HKLM:\SYSTEM\CurrentControlSet\Services\winws2'
-$journal=Join-Path $base 'Recovery.json'
-$backup=Join-Path $base 'OriginalConfig.bin'
-$statePath=Join-Path $base 'State.json'
-$reportPath=Join-Path $base 'LatestReport.json'
-$logPath=Join-Path $base 'Controller.log'
-$curl='C:\Windows\System32\curl.exe'
-$gate=$null;$taken=$false;$fileLock=$null;$transaction=$false
-$report=[ordered]@{Version='2.4-portable';MeasurementScope='HTTPS_REACHABILITY_ONLY';StartedUtc=[DateTime]::UtcNow.ToString('o');Mode=$Mode;Result='RUNNING';Stage='PRECHECK';Original=$null;Winner=$null;ProfilesTotal=0;ProfilesCompleted=0;Baseline=$null;WithoutZapret=$null;Results=@();Rollback='NOT_NEEDED'}
-function Hash($p){(Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction Stop).Hash}
-function NoLink([string]$p){
-    $i=Get-Item -LiteralPath $p -Force -ErrorAction Stop
-    if($i.Attributes -band [IO.FileAttributes]::ReparsePoint){throw ('LINKED_PATH:'+ $p)}
+try{[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)}catch{}
+. (Join-Path $PSScriptRoot 'Engine.ps1')
+$P=Get-SuitePaths (Split-Path -Parent $PSScriptRoot)
+$gate=$null;$lock=$null;$journal=$null;$owner=$false;$exit=0
+$report=[ordered]@{Version=$SuiteVersion;Scope='HTTPS_REACHABILITY_ONLY';Mode=$Mode;Result='RUNNING';Stage='START';StartedUtc=[DateTime]::UtcNow.ToString('o');UpdatedUtc=$null;Original=$null;Strategy=$null;Passed=0;Total=0;MandatoryGood=0;MandatoryTotal=0;DnsBlocked=@();Baseline=$null;WithoutZapret=$null;Results=@();Verification=@();Rollback='NOT_NEEDED';Error=$null}
+
+function Write-Log([string]$Text){
+    if([IO.File]::Exists($P.Log) -and ([IO.FileInfo]$P.Log).Length -gt 1MB){[IO.File]::Copy($P.Log,$P.Log+'.old',$true);[IO.File]::WriteAllText($P.Log,'')}
+    [IO.File]::AppendAllText($P.Log,([DateTime]::UtcNow.ToString('o')+' '+$Text+[Environment]::NewLine),[Text.UTF8Encoding]::new($false))
+    Say $Text
 }
-function BytesAtomic([string]$p,[byte[]]$bytes){
-    $parent=Split-Path -Parent $p;NoLink $parent
-    $temp=Join-Path $parent ('.adaptive-'+[guid]::NewGuid().ToString('N')+'.tmp')
-    try{
-        [IO.File]::WriteAllBytes($temp,$bytes)
-        if(Test-Path -LiteralPath $p){NoLink $p;[IO.File]::Replace($temp,$p,[NullString]::Value)}else{[IO.File]::Move($temp,$p)}
-    }finally{if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
+function Publish([string]$Stage){$report.Stage=$Stage;$report.UpdatedUtc=[DateTime]::UtcNow.ToString('o');Write-Json $P.Report $report}
+function Set-Outcome($Score,[string]$Result){
+    $report.Result=$Result;$report.Strategy=Get-Strategy
+    if($Score){$report.Passed=$Score.Passed;$report.Total=$Score.Total;$report.MandatoryGood=@($Score.MandatoryGood).Count;$report.MandatoryTotal=$Score.MandatoryTotal}
 }
-function JsonAtomic($p,$obj){BytesAtomic $p ([Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject $obj -Depth 12)))}
-function ReadJson($p){Get-Content -LiteralPath $p -Raw -Encoding UTF8|ConvertFrom-Json}
-function Log([string]$s){
-    if((Test-Path -LiteralPath $logPath) -and (Get-Item -LiteralPath $logPath).Length -gt 1048576){[IO.File]::Copy($logPath,$logPath+'.old',$true);[IO.File]::WriteAllText($logPath,'')}
-    $line=[DateTime]::UtcNow.ToString('o')+' '+$s
-    [IO.File]::AppendAllText($logPath,$line+[Environment]::NewLine,[Text.UTF8Encoding]::new($false))
-    Write-Host $line
+function Measure-Sites([string]$Name){Get-Score $Name @(Measure-Targets $targets) $targets}
+function Assert-SameNetwork{if((Get-NetworkKey) -ne $net){Fail 'NETWORK_CHANGED'}}
+
+# --- Транзакция: исходная конфигурация возвращается при любом сбое ---
+function Start-Transaction{
+    $bytes=[IO.File]::ReadAllBytes($P.Active)
+    Write-Atomic $P.Backup $bytes
+    $script:journal=[pscustomobject]@{Schema=1;Hash=(Get-BytesHash $bytes);Strategy=(Get-Strategy);StartedUtc=[DateTime]::UtcNow.ToString('o')}
+    Write-Json $P.Journal $journal
 }
-function Publish([string]$stage){$report.Stage=$stage;$report.UpdatedUtc=[DateTime]::UtcNow.ToString('o');JsonAtomic $reportPath $report;Log $stage}
-function Key([string]$text){
-    $h=[Security.Cryptography.SHA256]::Create()
-    try{[BitConverter]::ToString($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($text))).Replace('-','')}finally{$h.Dispose()}
-}
-function NetworkKey{
-    $profiles=@(Get-NetConnectionProfile -ErrorAction Stop)
-    if(!$profiles.Count -or @($profiles|Where-Object NetworkCategory -eq 'DomainAuthenticated').Count){throw 'NO_PERSONAL_NETWORK_OR_DOMAIN_NETWORK'}
-    $routes=@(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 -ErrorAction Stop)
-    if(!$routes.Count){throw 'NO_IPV4_DEFAULT_ROUTE'}
-    $items=@($profiles|Sort-Object InterfaceIndex|ForEach-Object {"P:$($_.InterfaceIndex):$($_.Name):$($_.NetworkCategory)"})
-    $items+=@($routes|Sort-Object InterfaceIndex,NextHop,RouteMetric|ForEach-Object {"R:$($_.InterfaceIndex):$($_.NextHop):$($_.RouteMetric)"})
-    $indices=[uint32[]]@(@($profiles.InterfaceIndex)+@($routes.InterfaceIndex)|Sort-Object -Unique)
-    $dns=@(Get-DnsClientServerAddress -InterfaceIndex $indices -ErrorAction Stop)
-    $items+=@(DnsFingerprintRows $dns)
-    Key ($items -join '|')
-}
-function DnsFingerprintRows($rows){
-    @($rows|Sort-Object InterfaceIndex,AddressFamily|ForEach-Object {"D:$($_.InterfaceIndex):$($_.AddressFamily):$(@($_.ServerAddresses) -join ',')"})
-}
-function SameNetwork([string]$key){if((NetworkKey) -ne $key){throw 'NETWORK_CHANGED_DURING_SCAN'}}
-function ServiceOwner{
-    $s=Get-CimInstance Win32_Service -Filter "Name='winws2'" -ErrorAction Stop
-    if(!$s -or $s.PathName -ne ('"'+$exe+'" @"'+$active+'"') -or $s.StartMode -ne 'Auto' -or $s.StartName -ne 'LocalSystem'){throw 'SERVICE_OWNERSHIP_OR_MODE_CHANGED'}
-    $engines=@(Get-CimInstance Win32_Process -Filter "Name='winws2.exe' OR Name='winws.exe'" -ErrorAction Stop)
-    if(@($engines|Where-Object {$_.ProcessId -ne $s.ProcessId -or $_.ExecutablePath -ne $exe}).Count){throw 'UNOWNED_ENGINE_PROCESS'}
-    if($s.State -eq 'Running' -and ($engines.Count -ne 1 -or !$s.ProcessId)){throw 'SERVICE_PROCESS_MISMATCH'}
-    $s
-}
-function StopOwned{
-    $s=ServiceOwner
-    if($s.State -eq 'Stopped'){return}
-    if($s.State -ne 'Running'){throw 'SERVICE_TRANSITION_IN_PROGRESS'}
-    $sc=Get-Service -Name winws2
-    $sc.Stop();$sc.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(15))
-    Start-Sleep -Milliseconds 300
-    if((ServiceOwner).State -ne 'Stopped'){throw 'STOP_UNVERIFIED'}
-}
-function StartOwned{
-    if((Hash $exe) -ne $manifest.EngineHash){throw 'ENGINE_CHANGED'}
-    $s=ServiceOwner
-    if($s.State -eq 'Stopped'){$sc=Get-Service -Name winws2;$sc.Start();$sc.WaitForStatus('Running',[TimeSpan]::FromSeconds(20))}
-    elseif($s.State -ne 'Running'){throw 'SERVICE_TRANSITION_IN_PROGRESS'}
-    Start-Sleep -Milliseconds 1200
-    if((ServiceOwner).State -ne 'Running'){throw 'START_UNVERIFIED'}
-}
-function AssertInputs{
-    foreach($p in @((Split-Path -Parent $root),$root,(Join-Path $root 'bin'),(Join-Path $root 'runtime'),$base,(Join-Path $base 'Profiles'))){NoLink $p}
-    foreach($n in @('presets','lua','lists','utils','bin\fake','bin\windivert.filter')){NoLink (Join-Path $root $n)}
-    if((Hash $exe) -ne $manifest.EngineHash){throw 'ENGINE_CHANGED_REVALIDATION_REQUIRED'}
-    $names=@(Get-ChildItem -LiteralPath (Join-Path $root 'presets') -File -Filter '*.txt.in'|ForEach-Object {$_.Name -replace '\.txt\.in$',''}|Where-Object {$_ -notin @('_base','_profiles','VOICE','NEXT AGGRESSIVE')}|Sort-Object)
-    if(($names -join '|') -ne (@($manifest.Profiles.Name|Sort-Object) -join '|')){throw 'PRESET_CATALOGUE_CHANGED_REVALIDATION_REQUIRED'}
-    foreach($item in $manifest.Inputs){
-        $p=Join-Path $root $item.Relative
-        NoLink $p
-        # Host and IP lists are data used by the existing service; their ordinary content updates are allowed.
-        if($item.Relative -notlike 'lists\*' -and (Hash $p) -ne $item.Hash){throw ('BUNDLE_INPUT_CHANGED:'+ $item.Relative)}
+function Complete-Transaction{foreach($f in @($P.Journal,$P.Backup)){if([IO.File]::Exists($f)){[IO.File]::Delete($f)}};$script:journal=$null}
+function Undo-Transaction{
+    $j=Read-JsonOrNull $P.Journal
+    if($j -and [IO.File]::Exists($P.Backup) -and (Get-Sha $P.Backup) -eq $j.Hash){
+        Set-ActiveConfig $P ([IO.File]::ReadAllBytes($P.Backup)) ([string]$j.Strategy)
+    }else{
+        # Журнал повреждён: надёжная исходная точка - стандартная стратегия.
+        Use-Profile (@($manifest.Profiles|Where-Object Name -eq $SuiteDefaultProfile)[0])
     }
-    foreach($item in $manifest.Profiles){
-        $p=Join-Path (Join-Path $base 'Profiles') $item.File;NoLink $p
-        if((Hash $p) -ne $item.Hash){throw 'PROFILE_HASH_MISMATCH'}
+    Complete-Transaction;$report.Rollback='VERIFIED';Write-Log 'Исходная стратегия возвращена'
+}
+function Use-Profile($Profile){
+    $f=Join-Path $P.Profiles $Profile.File;$b=[IO.File]::ReadAllBytes($f)
+    if((Get-BytesHash $b) -ne $Profile.Hash){Fail 'INSTALL_DAMAGED' $Profile.File}
+    Set-ActiveConfig $P $b $Profile.Name
+}
+# Служба существует, включена и работает на конфигурации из текущих настроек.
+function Repair-Service{
+    Assert-NoForeignEngine $P
+    $s=Get-SuiteService;$name=Get-Strategy
+    $profile=@($manifest.Profiles|Where-Object Name -eq $name)|Select-Object -First 1
+    if(!$profile){$profile=@($manifest.Profiles|Where-Object Name -eq $SuiteDefaultProfile)[0]}
+    if(!$s){Write-Log 'Служба отсутствовала, регистрирую заново';Register-SuiteService $P $profile.Name}
+    $s=Get-OwnService $P
+    if($s.StartMode -ne 'Auto'){Set-SuiteServiceStart Automatic}
+    if(![IO.File]::Exists($P.Active) -or (Get-Sha $P.Active) -ne $profile.Hash){Write-Log ('Применяю текущие настройки: '+$profile.Name);Use-Profile $profile}
+    elseif($s.State -ne 'Running'){Write-Log 'Служба не работала, запускаю';Start-SuiteService $P}
+}
+function Update-Data{
+    $m=Read-JsonOrNull $P.Maintenance
+    if(!$m -or $m.Schema -ne 2){$m=[pscustomobject]@{Schema=2;IpsetHash='';IpsetUtc='';Release='';Tries=0}}
+    $list=Join-Path $P.Bundle 'lists\ipset-all.txt';$temp=$P.Maintenance+'.ipset'
+    $shipped=[string]@((Read-Json $P.Package).Files|Where-Object Path -eq 'Zapret2\lists\ipset-all.txt')[0].Hash
+    $now=if([IO.File]::Exists($list)){Get-Sha $list}else{''}
+    $due=!$m.IpsetUtc -or ([DateTime]::UtcNow-(ConvertTo-Utc $m.IpsetUtc)).TotalDays -ge 7
+    # Список, который пользователь правил сам, не трогаем.
+    if($due -and $now -in @($shipped,[string]$m.IpsetHash,'')){
+        try{
+            Enable-Tls;Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri $SuiteIpsetUrl -OutFile $temp
+            # Проверку формата, защиту от урезанного списка и атомарную замену делает сборка Zapret2.
+            & $SuitePowerShell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $P.Bundle 'utils\update-ipset.ps1') -SourcePath $temp|Out-Null
+            if($LASTEXITCODE){throw 'список отклонён проверкой'}
+            # winws2 сам перечитывает изменённый список, перезапуск не нужен.
+            $m.IpsetHash=Get-Sha $list;$m.IpsetUtc=[DateTime]::UtcNow.ToString('o');Write-Log 'Список адресов обновлён'
+        }catch{Write-Log ('Список адресов не обновлён: '+$_.Exception.Message)}
+        finally{if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
+    }
+    $new=''
+    try{$r=Get-Release $Feed;if($r -and [version]$r.Version -gt (ConvertTo-Version $receipt.Version)){$new=$r.Version}}catch{Write-Log 'Новая версия: проверка не удалась';$new=$m.Release}
+    if($new -ne $m.Release){$m.Release=$new;$m.Tries=0}
+    # Открытое окно не закрываем: обновимся в следующий раз. Неудачный выпуск пробуем три раза.
+    $open=@(Get-CimInstance Win32_Process -Filter "Name='Launcher.exe'"|Where-Object {$_.ExecutablePath -ieq $P.Launcher}).Count
+    $go=$new -and !$open -and $m.Tries -lt 3
+    if($go){$m.Tries=[int]$m.Tries+1}
+    Write-Json $P.Maintenance $m
+    if($go){
+        Write-Log ('Ставлю версию '+$new)
+        $env:ZAPRET2_SUITE_TASK='Zapret2Suite-Maintenance'
+        $more=@(if($Feed){'-Feed';$Feed})
+        & $SuitePowerShell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $P.Root 'Install.ps1') -Mode Update @more|ForEach-Object {Write-Host $_}
+        Write-Log $(if($LASTEXITCODE){'Обновление не установлено, работает прежняя версия'}else{'Обновление установлено'})
     }
 }
-function DecodeCurl($target,[int]$code,[string]$out){
-    $http=0;$dns=0;$tcp=0;$tls=0;$ms=0;$valid=$false
-    if($out.Trim() -match '^(\d{3}) ([0-9]+(?:\.[0-9]+)?) ([0-9]+(?:\.[0-9]+)?) ([0-9]+(?:\.[0-9]+)?) ([0-9]+(?:\.[0-9]+)?)$'){
-        $g=@($Matches[1],$Matches[2],$Matches[3],$Matches[4],$Matches[5])
-        $http=[int]$g[0];$vals=@($g[1..4]|ForEach-Object {[int]([double]::Parse($_,[Globalization.CultureInfo]::InvariantCulture)*1000)})
-        $dns=$vals[0];$tcp=$vals[1];$tls=$vals[2];$ms=$vals[3];$valid=$true
+# Одна проверка кандидата. Незапустившаяся стратегия не срывает весь подбор.
+function Test-Profile($Profile){
+    Assert-SameNetwork
+    try{Use-Profile $Profile;$script:startFailures=0}
+    catch{
+        $script:startFailures++;Write-Log ($Profile.Name+': не запустилась ('+$_.Exception.Message+')')
+        if($script:startFailures -ge 3){throw}
+        return $null
     }
-    $reach=$valid -and $code -eq 0 -and $http -ge 100 -and $http -le 599
-    $accepted=$reach -and $http -ge 200 -and $http -lt 400
-    $ok=$reach -and $http -ge 200 -and $http -lt 500 -and $http -notin @(407,451) -and (!$target.Strict -or $http -lt 400)
-    $status=if($ok){'HTTP_RESPONSE'}elseif($code -eq 6){'DNS_ERROR'}elseif($code -eq 35){'TLS_ERROR'}elseif($code -eq 60){'CERTIFICATE_ERROR'}elseif($code -eq 7){'CONNECT_ERROR'}elseif($code -eq 28){'TIMEOUT'}elseif(!$valid){'INVALID_OUTPUT'}elseif($reach){'HTTP_REJECTED'}else{'FAILED'}
-    [pscustomobject]@{Name=$target.Name;OK=$ok;Http=$http;Ms=$ms;Exit=$code;Status=$status;Reachable=$reach;HttpAccepted=$accepted;DnsMs=$dns;TcpMs=$tcp;TlsMs=$tls}
+    $r=Measure-Sites $Profile.Name;Assert-SameNetwork
+    Write-Log ('{0}: {1}/{2}, обязательных {3}/{4}' -f $Profile.Name,$r.Passed,$r.Total,@($r.MandatoryGood).Count,$r.MandatoryTotal)
+    $r
 }
-function ProbeAll{
-    $jobs=New-Object 'System.Collections.Generic.List[object]'
-    $rows=New-Object 'System.Collections.Generic.List[object]'
-    $clock=[Diagnostics.Stopwatch]::StartNew()
-    try{
-        foreach($t in $manifest.Targets){
-            $p=$null
-            try{
-                $si=New-Object Diagnostics.ProcessStartInfo
-                $si.FileName=$curl;$si.Arguments='-q --noproxy "*" --silent --show-error --head --http1.1 --max-time 5 --connect-timeout 3 --output NUL --write-out "%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_total}" "'+$t.Url+'"'
-                $si.UseShellExecute=$false;$si.CreateNoWindow=$true;$si.RedirectStandardOutput=$true;$si.RedirectStandardError=$true
-                $started=[long]$clock.ElapsedMilliseconds;$p=[Diagnostics.Process]::Start($si)
-                $jobs.Add([pscustomobject]@{Target=$t;Process=$p;Out=$p.StandardOutput.ReadToEndAsync();Err=$p.StandardError.ReadToEndAsync();DeadlineMs=$started+10000})
-            }catch{if($p){try{if(!$p.HasExited){$p.Kill()}}catch{};$p.Dispose()};$rows.Add([pscustomobject]@{Name=$t.Name;OK=$false;Http=0;Ms=0;Exit=-1;Status='SPAWN_ERROR'})}
-        }
-        foreach($j in $jobs){
-            $p=$j.Process;$code=-1;$http=0;$ms=0;$ok=$false;$status='ERROR'
-            try{
-                $remaining=[int][Math]::Max(0,$j.DeadlineMs-$clock.ElapsedMilliseconds)
-                if(!$p.HasExited -and !$p.WaitForExit($remaining)){ $p.Kill();$status='WALL_TIMEOUT' }
-                elseif($j.Out.Wait(300) -and $j.Err.Wait(300)){
-                    $row=DecodeCurl $j.Target $p.ExitCode $j.Out.Result
-                    $rows.Add($row);continue
-                }else{$status='OUTPUT_TIMEOUT'}
-            }catch{$status='PROCESS_ERROR'}
-            $rows.Add([pscustomobject]@{Name=$j.Target.Name;OK=$ok;Http=$http;Ms=$ms;Exit=$code;Status=$status})
-        }
-    }finally{foreach($j in $jobs){try{if(!$j.Process.HasExited){$j.Process.Kill()}}catch{};$j.Process.Dispose()}}
-    if($rows.Count -ne $manifest.Targets.Count -or @($rows.Name|Sort-Object -Unique).Count -ne $manifest.Targets.Count){throw 'INCOMPLETE_PROBE_SET'}
-    $rows.ToArray()
-}
-function Successful($rows){@($rows|Where-Object OK|Select-Object -ExpandProperty Name)}
-function AllPresent($names,$required){foreach($name in @($required)){if($names -notcontains $name){return $false}};return $true}
-function Score($name,$rows,$required,$current){
-    $good=@(Successful $rows)
-    $must=@($manifest.Targets|Where-Object Mandatory|Select-Object -ExpandProperty Name)
-    $controls=@($manifest.Targets|Where-Object Control|Select-Object -ExpandProperty Name)
-    $controlCount=@($good|Where-Object {$controls -contains $_}).Count
-    $eligible=$controlCount -gt 0 -and (AllPresent $good $must) -and (AllPresent $good $required)
-    $avg=if($good.Count){[int](($rows|Where-Object OK|Measure-Object Ms -Average).Average)}else{999999}
-    [pscustomobject]@{Name=$name;Passed=$good.Count;Total=$rows.Count;Eligible=$eligible;Current=($name -eq $current);AverageMs=$avg;Good=$good;Checks=@($rows)}
-}
-function GetDnsLimits($sets){
-    if(@($sets).Count -lt 26){return}
-    foreach($name in @($manifest.Targets|Where-Object Mandatory|Select-Object -ExpandProperty Name)){
-        $allDns=$true
-        foreach($set in $sets){
-            $hit=@($set.Checks|Where-Object Name -eq $name)
-            if($hit.Count -ne 1 -or $hit[0].OK -or $hit[0].Status -ne 'DNS_ERROR'){$allDns=$false;break}
-        }
-        if($allDns){$name}
+function Confirm-Profile($Candidate,$Original){
+    $profile=@($manifest.Profiles|Where-Object Name -eq $Candidate.Name)[0]
+    if((Get-Strategy) -ne $profile.Name -or (Get-Sha $P.Active) -ne $profile.Hash){Use-Profile $profile}
+    $worst=$null
+    foreach($n in 1..2){
+        Start-Sleep -Seconds 2;$r=Measure-Sites $Candidate.Name;Assert-SameNetwork
+        if(!$worst -or (Compare-Score $r $worst) -lt 0){$worst=$r}
     }
+    $ok=(Test-Contains $worst.Good $Candidate.MandatoryGood) -and (Compare-Score $worst $Original) -gt 0
+    $report.Verification+=@([pscustomobject]@{Name=$Candidate.Name;Accepted=$ok;Worst=$worst})
+    Write-Log ($Candidate.Name+$(if($ok){': подтверждена'}else{': нестабильна'}))
+    if($ok){$worst}
 }
-function CandidateEligible($score,$required,$dns){
-    if(!(AllPresent @($score.Good) $required)){return $false}
-    $controls=@($manifest.Targets|Where-Object Control|Select-Object -ExpandProperty Name)
-    if(!@($score.Good|Where-Object {$controls -contains $_}).Count){return $false}
-    foreach($name in @($manifest.Targets|Where-Object Mandatory|Select-Object -ExpandProperty Name)){
-        if($score.Good -contains $name){continue}
-        if($dns -notcontains $name){return $false}
-        $hit=@($score.Checks|Where-Object Name -eq $name)
-        if($hit.Count -ne 1 -or $hit[0].Status -ne 'DNS_ERROR' -or $hit[0].OK){return $false}
-    }
-    return $true
-}
-function KnownActive($j){
-    $h=Hash $active
-    if($h -ne $j.Hash -and $h -notin @($manifest.Profiles.Hash)){throw 'EXTERNAL_CONFIG_CHANGE_RECOVERY_BLOCKED'}
-    $meta=(Get-ItemProperty -LiteralPath $reg -Name Zapret2NextStrategy -ErrorAction Stop).Zapret2NextStrategy
-    if($meta -ne $j.Strategy -and $meta -notin @($manifest.Profiles.Name)){throw 'EXTERNAL_METADATA_CHANGE'}
-}
-function RestoreOriginal{
-    $j=ReadJson $journal
-    if($j.Schema -ne 1 -or $j.Root -ne $root -or !$j.WasRunning -or $j.Hash -notmatch '^[A-F0-9]{64}$' -or (Hash $backup) -ne $j.Hash){throw 'RECOVERY_JOURNAL_INVALID'}
-    if((Hash $exe) -ne $manifest.EngineHash){throw 'RECOVERY_ENGINE_CHANGED'}
-    KnownActive $j
-    StopOwned
-    BytesAtomic $active ([IO.File]::ReadAllBytes($backup))
-    Set-ItemProperty -LiteralPath $reg -Name Zapret2NextStrategy -Value ([string]$j.Strategy)
-    StartOwned
-    if((Hash $active) -ne $j.Hash){throw 'RESTORE_HASH_FAILED'}
-    Remove-Item -LiteralPath $journal -Force
-    Remove-Item -LiteralPath $backup -Force
-    $script:transaction=$false
-    $report.Rollback='VERIFIED'
-    Log 'ROLLBACK_VERIFIED'
-}
-function SwitchProfile($profile,$key,$j){
-    SameNetwork $key;KnownActive $j
-    $path=Join-Path (Join-Path $base 'Profiles') $profile.File
-    if((Hash $path) -ne $profile.Hash){throw 'PROFILE_CHANGED'}
-    StopOwned
-    BytesAtomic $active ([IO.File]::ReadAllBytes($path))
-    Set-ItemProperty -LiteralPath $reg -Name Zapret2NextStrategy -Value ([string]$profile.Name)
-    StartOwned
-    if((Hash $active) -ne $profile.Hash){throw 'ACTIVE_CONFIG_HASH_MISMATCH'}
-    SameNetwork $key
-}
-function StateWrite($network,$names,$scanUtc,$failures,$outcome,$dns=@()){
-    JsonAtomic $statePath ([pscustomobject]@{Network=$network;ConfigHash=(Hash $active);LastNames=@($names);LastScanUtc=$scanUtc;Failures=$failures;Outcome=$outcome;DnsLimited=@($dns)})
-}
+
 try{
-    if(![Environment]::Is64BitOperatingSystem -or $PSVersionTable.PSVersion.Major -ne 5){throw 'UNSUPPORTED_PLATFORM'}
-    if($Mode -ne 'PackageTest'){
-        $expected=Join-Path $env:ProgramFiles 'Zapret2AdaptiveSuite\Adaptive'
-        if($base -ne $expected){throw 'UNEXPECTED_INSTALL_ROOT'}
-        $installRoot=Split-Path -Parent $base
-        NoLink $installRoot
-        $receiptPath=Join-Path $installRoot 'InstallReceipt.json';NoLink $receiptPath
-        $receipt=ReadJson $receiptPath
-        if($receipt.Product -ne 'Zapret2AdaptiveSuite' -or $receipt.Root -ne $installRoot -or $receipt.Status -ne 'Installed'){throw 'INSTALL_NOT_COMMITTED'}
-        $acl=Get-Acl -LiteralPath $installRoot
-        if(!$acl.AreAccessRulesProtected -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne 'S-1-5-32-544'){throw 'INSTALL_ACL_INVALID'}
-        $writeMask=[Security.AccessControl.FileSystemRights]::Write -bor [Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership
-        foreach($rule in $acl.Access){if($rule.AccessControlType -eq 'Allow' -and ($rule.FileSystemRights -band $writeMask) -and $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin @('S-1-5-18','S-1-5-32-544')){throw 'INSTALL_ROOT_USER_WRITABLE'}}
+    if(!(Test-Protected $P.Root)){Fail 'INSTALL_DAMAGED' 'права папки'}
+    $receipt=Read-JsonOrNull $P.Receipt
+    if(!$receipt -or $receipt.Product -ne $SuiteProduct -or $receipt.Status -ne 'Installed'){Fail 'NOT_INSTALLED'}
+    if($receipt.Enabled -eq $false){if($Mode -in @('Recover','Maintain')){exit 0};Fail 'OFF'}
+    if($Mode -eq 'Maintain'){if($receipt.AutoUpdate -ne $false){Update-Data};exit 0}
+    $targets=@(Get-Targets $P)
+    if($Mode -eq 'Audit'){Get-Score (Get-Strategy) @(Measure-Targets $targets) $targets|ConvertTo-Json -Depth 6;exit 0}
+    if($Mode -eq 'Recover' -and ![IO.File]::Exists($P.Journal)){
+        # Обычный случай: ничего не делать и не занимать блокировку.
+        $s=Get-SuiteService
+        if((Test-OwnService $s $P) -and $s.State -eq 'Running' -and $s.StartMode -eq 'Auto' -and !@(Get-BrokenTasks $P).Count){exit 0}
     }
-    NoLink $base;NoLink $manifestPath
-    $hashFile=Join-Path $base 'Manifest.sha256';NoLink $hashFile
-    $expectedHash=(Get-Content -LiteralPath $hashFile -Raw).Trim()
-    if($expectedHash -notmatch '^[A-F0-9]{64}$' -or (Hash $manifestPath) -ne $expectedHash){throw 'MANIFEST_CHANGED'}
-    $manifest=ReadJson $manifestPath
-    if($manifest.Schema -ne 1 -or $manifest.Root -ne $root -or $manifest.Profiles.Count -ne 24 -or $manifest.Targets.Count -ne 10){throw 'MANIFEST_SCHEMA_INVALID'}
-    if($Mode -in @('SelfTest','PackageTest')){
-        $mock=@($manifest.Targets|ForEach-Object {[pscustomobject]@{Name=$_.Name;OK=$true;Ms=100}})
-        if(!(Score 'A' $mock @('Microsoft') 'A').Eligible){throw 'POSITIVE_FIXTURE_FAIL'}
-        ($mock|Where-Object Name -eq 'DiscordMain').OK=$false
-        if((Score 'A' $mock @('Microsoft') 'A').Eligible){throw 'MANDATORY_FIXTURE_FAIL'}
-        ($mock|Where-Object Name -eq 'DiscordMain').OK=$true
-        ($mock|Where-Object Name -eq 'Microsoft').OK=$false
-        if((Score 'A' $mock @('Microsoft') 'A').Eligible){throw 'REGRESSION_FIXTURE_FAIL'}
-        $mockDns=@($manifest.Targets|ForEach-Object {[pscustomobject]@{Name=$_.Name;OK=$true;Ms=100;Status='HTTP_RESPONSE'}})
-        $missing=$mockDns|Where-Object Name -eq 'YouTubeWeb';$missing.OK=$false;$missing.Status='DNS_ERROR'
-        $sc=Score 'A' $mockDns @('Microsoft') 'A'
-        if((CandidateEligible $sc @('Microsoft') @()) -or !(CandidateEligible $sc @('Microsoft') @('YouTubeWeb'))){throw 'DNS_LIMIT_FIXTURE_FAIL'}
-        $missing.Status='TLS_ERROR';$sc=Score 'A' $mockDns @('Microsoft') 'A'
-        if(CandidateEligible $sc @('Microsoft') @('YouTubeWeb')){throw 'NON_DNS_FAILURE_FIXTURE_FAIL'}
-        $missing.Status='DNS_ERROR';$sc=Score 'A' $mockDns @('Microsoft') 'A'
-        if(CandidateEligible $sc @('YouTubeWeb') @('YouTubeWeb')){throw 'DNS_REGRESSION_FIXTURE_FAIL'}
-        $sets=@(1..26|ForEach-Object {[pscustomobject]@{Checks=$mockDns}})
-        if(@(GetDnsLimits $sets).Count -ne 1 -or @(GetDnsLimits $sets)[0] -ne 'YouTubeWeb'){throw 'UNIVERSAL_DNS_FIXTURE_FAIL'}
-        $t=[pscustomobject]@{Name='fixture';Strict=$false}
-        $a=DecodeCurl $t 0 '403 0.01 0.02 0.03 0.04'
-        if(!$a.OK -or !$a.Reachable -or $a.HttpAccepted -or $a.TlsMs -ne 30){throw 'HTTP_FIXTURE_FAILED'}
-        $a=DecodeCurl $t 35 '000 0.01 0.02 0.00 0.04'
-        if($a.OK -or $a.Status -ne 'TLS_ERROR' -or $a.TcpMs -ne 20){throw 'TLS_FIXTURE_FAILED'}
-        $a=DecodeCurl $t 60 '000 0.01 0.02 0.00 0.04'
-        if($a.Status -ne 'CERTIFICATE_ERROR'){throw 'CERT_FIXTURE_FAILED'}
-        $a=DecodeCurl $t 0 '200 malformed'
-        if($a.OK -or $a.Status -ne 'INVALID_OUTPUT'){throw 'MALFORMED_FIXTURE_FAILED'}
-        $d1=[pscustomobject]@{InterfaceIndex=6;AddressFamily=2;ServerAddresses=@('192.168.0.1')}
-        $d2=[pscustomobject]@{InterfaceIndex=6;AddressFamily=2;ServerAddresses=@('1.1.1.1')}
-        if((Key (@(DnsFingerprintRows @($d1)) -join '|')) -eq (Key (@(DnsFingerprintRows @($d2)) -join '|'))){throw 'DNS_KEY_FIXTURE_FAILED'}
-        AssertInputs
-        if($Mode -eq 'SelfTest'){$null=ServiceOwner;$null=NetworkKey}
-        Write-Output 'SELFTEST_PASS';return
+    $gate=Enter-Gate (Get-BundleGateName $P) $(if($Mode -eq 'Force'){15}else{0})
+    if(!$gate){if($Mode -eq 'Force'){Fail 'BUSY'};exit 0}
+    try{$lock=[IO.File]::Open($P.Lock,'OpenOrCreate','ReadWrite','None')}catch [IO.IOException]{if($Mode -eq 'Force'){Fail 'BUSY'};exit 0}
+    $owner=$true
+    # Пока ждали блокировку, пользователь мог выключить или удалить комплект.
+    $receipt=Read-JsonOrNull $P.Receipt;if(!$receipt -or $receipt.Status -ne 'Installed' -or $receipt.Enabled -eq $false){exit 0}
+    # Самопроверка: файлы, задания, затем служба и её настройки.
+    $broken=@(Get-DamagedFiles $P)
+    if($broken.Count){
+        Write-Log ('Восстанавливаю файлы: '+(@($broken|ForEach-Object {$_.Path}) -join ', '))
+        if(Test-OwnService (Get-SuiteService) $P){Stop-SuiteService $P}
+        Restore-Files $P $broken
     }
-    if($Mode -eq 'Audit'){
-        AssertInputs;$s=ServiceOwner;if($s.State -ne 'Running'){throw 'SERVICE_NOT_READY'}
-        $net=NetworkKey;$rows=@(ProbeAll);SameNetwork $net
-        if((ServiceOwner).ProcessId -ne $s.ProcessId){throw 'SERVICE_CHANGED_DURING_AUDIT'}
-        [pscustomobject]@{Version='2.4-portable';Scope='HTTPS_REACHABILITY_ONLY';Total=$rows.Count;Passed=@($rows|Where-Object OK).Count;Rows=$rows}|ConvertTo-Json -Depth 6 -Compress
-        return
+    $broken=@(Get-BrokenTasks $P);if($broken.Count){Write-Log ('Восстанавливаю задания: '+(@($broken|ForEach-Object {$_.Name}) -join ', '));Register-SuiteTasks $P $broken}
+    $manifest=Get-Profiles $P {param($i,$n,$name) Step $i $n ('Обновляю стратегии под ваши настройки: '+$name)}
+    if([IO.File]::Exists($P.Journal)){
+        Write-Log 'Прошлый подбор был прерван';Undo-Transaction
+        if($Mode -eq 'Recover'){Set-Outcome $null 'RECOVERED';Publish 'DONE';exit 0}
     }
-    if($Mode -eq 'Recover' -and !(Test-Path -LiteralPath $journal)){return}
-    $gate=[Threading.Mutex]::new($false,'Global\Zapret2Next-Bundle-'+(Key $root.ToUpperInvariant()))
-    try{$taken=$gate.WaitOne(0)}catch [Threading.AbandonedMutexException]{$taken=$true}
-    if(!$taken){Write-Output 'BUSY_NO_CHANGE';return}
-    foreach($p in @((Split-Path -Parent $root),$root,(Join-Path $root 'runtime'),$active)){NoLink $p}
-    $lockPath=Join-Path $root 'runtime\engine-operation.lock';NoLink $lockPath
-    $fileLock=[IO.File]::Open($lockPath,'Open','ReadWrite','None')
-    if(Test-Path -LiteralPath $journal){
-        Publish 'RECOVERY_STARTED'
-        RestoreOriginal
-        $report.Result='RECOVERED';Publish 'COMPLETE';return
+    Repair-Service
+    if($Mode -eq 'Recover'){exit 0}
+
+    $known=@($manifest.Profiles.Name);$current=Get-Strategy
+    $report.Original=$current;$report.Strategy=$current
+    $net=Get-NetworkKey
+    if(!$net){Set-Outcome $null 'OFFLINE';Publish 'DONE';Write-Log 'Нет подключения к сети';exit 0}
+    Step 1 1 'Проверяю доступность сайтов'
+    $base=Measure-Sites $current
+    if(!$base.Healthy -or !$base.Online){Start-Sleep -Seconds 4;$again=Measure-Sites $current;if((Compare-Score $again $base) -gt 0){$base=$again}}
+    Assert-SameNetwork
+    $report.Baseline=$base
+    $state=Read-State $P.State
+    $entry=@($state|Where-Object Key -eq $net)|Select-Object -First 1
+    $decision=Get-Decision $entry $base $current $known ([DateTime]::UtcNow)
+    if(!$entry){$entry=New-Entry $net}
+    if($decision -eq 'Offline' -and ($Mode -eq 'Force' -or [int]$entry.Failures -ge 1)){
+        # Не отвечает ничего. Либо нет интернета, либо сама стратегия ломает связь:
+        # различить можно только на секунду выключив обход.
+        Stop-SuiteService $P;$off=Measure-Sites 'OFF';Start-SuiteService $P
+        if($off.Online){$decision='Scan'}
     }
-    if($Mode -eq 'Recover'){return}
-    AssertInputs
-    $s=ServiceOwner
-    if($s.State -eq 'Stopped'){StartOwned}
-    elseif($s.State -ne 'Running'){throw 'SERVICE_NOT_READY'}
-    $net=NetworkKey
-    $current=(Get-ItemProperty -LiteralPath $reg -Name Zapret2NextStrategy).Zapret2NextStrategy
-    if($current -notin @($manifest.Profiles.Name)){throw 'CURRENT_STRATEGY_UNKNOWN'}
-    $report.Original=$current;$report.ProfilesTotal=$manifest.Profiles.Count
-    $previous=$null;if(Test-Path -LiteralPath $reportPath){$previous=ReadJson $reportPath}
-    Publish 'BASELINE_CURRENT'
-    $baseline=@(ProbeAll);SameNetwork $net
-    $report.Baseline=Score $current $baseline @() $current
-    $good=@(Successful $baseline)
-    $controls=@($manifest.Targets|Where-Object Control|Select-Object -ExpandProperty Name)
-    if(!@($good|Where-Object {$controls -contains $_}).Count){$report.Result='NO_CONTROL_CONNECTIVITY';Publish 'NO_CHANGE';return}
-    $state=$null
-    if(Test-Path -LiteralPath $statePath){$state=ReadJson $statePath}
-    $scan=$true;$fails=0;$lastScan=$null;$reuse=$false
-    if($Mode -ne 'Force' -and $state -and $state.Network -eq $net -and $state.ConfigHash -eq (Hash $active) -and $state.Outcome -eq 'NO_ELIGIBLE' -and $previous -and $previous.Result -eq 'NO_ELIGIBLE_ROLLBACK' -and $previous.Version -in @('2.0','2.1') -and !$previous.VerificationAttempts -and $previous.Rollback -eq 'VERIFIED' -and $previous.Original -eq $current -and $previous.ProfilesCompleted -eq 24 -and @($previous.Results).Count -eq 24 -and $state.LastScanUtc){
-        $age=([DateTime]::UtcNow-[DateTime]::Parse([string]$state.LastScanUtc).ToUniversalTime()).TotalMinutes
-        $names=@($previous.Results.Name|Sort-Object)
-        $knownNames=@($manifest.Profiles.Name|Sort-Object)
-        $previousDns=@(GetDnsLimits (@($report.Baseline,$previous.Baseline,$previous.WithoutZapret)+@($previous.Results)))
-        if($age -ge 0 -and $age -lt 30 -and ($names -join '|') -eq ($knownNames -join '|') -and $previousDns.Count){$reuse=$true}
+    if($Mode -eq 'Force' -and $decision -ne 'Offline'){$decision='Scan'}
+    Write-Log ('Сейчас {0}: {1}/{2}, решение {3}' -f $current,$base.Passed,$base.Total,$decision)
+    if($decision -eq 'Offline'){
+        $entry.Failures=[int]$entry.Failures+1
+        Write-Json $P.State ([pscustomobject]@{Schema=3;Networks=(Update-State $state $entry)})
+        Set-Outcome $base 'OFFLINE';Publish 'DONE';exit 0
     }
-    if($Mode -ne 'Force' -and !$reuse -and $state -and $state.Network -eq $net -and $state.ConfigHash -eq (Hash $active)){
-        $lastScan=$state.LastScanUtc
-        if($lastScan){$age=([DateTime]::UtcNow-[DateTime]::Parse([string]$lastScan).ToUniversalTime()).TotalHours}else{$age=999}
-        $healthy=CandidateEligible $report.Baseline @($state.LastNames) @($state.DnsLimited|Where-Object {$_})
-        if($healthy -and $age -lt $(if($report.Baseline.Passed -eq 10){24}else{1})){$scan=$false}
-        elseif(!$healthy -and $age -lt 24){
-            $fails=[int]$state.Failures+1
-            if($state.Outcome -eq 'NO_ELIGIBLE' -and $age -lt 1){$scan=$false}
-            elseif($state.Outcome -ne 'NO_ELIGIBLE' -and $fails -lt 2){$scan=$false}
+
+    if($decision -eq 'Recall'){
+        Publish 'RECALL';Start-Transaction
+        $r=Test-Profile (@($manifest.Profiles|Where-Object Name -eq $entry.Profile)[0])
+        if($r -and (Compare-Score $r $base) -gt 0 -and (Test-Contains $r.Good $entry.Required)){
+            Complete-Transaction;$base=$r;$decision='Keep';Write-Log 'Вернул стратегию, которая уже работала в этой сети'
+        }else{Undo-Transaction;$decision='Scan'}
+    }
+    if($decision -in @('Keep','Recheck')){
+        if($decision -eq 'Recheck'){$entry.Failures=[int]$entry.Failures+1}
+        else{
+            $entry.Failures=0;$entry.Profile=Get-Strategy;$entry.Passed=$base.Passed
+            $entry.Required=@(@($entry.Required)+@($base.MandatoryGood)|Where-Object {$_}|Sort-Object -Unique)
+            if($base.Full){$entry.Streak=0}
         }
-        if(!$scan){StateWrite $net $state.LastNames $lastScan $fails $state.Outcome @($state.DnsLimited|Where-Object {$_});$report.Result=if($healthy){'HEALTHY_NO_SWITCH'}else{'DEGRADED_RECHECK_PENDING'};Publish 'COMPLETE';return}
+        Write-Json $P.State ([pscustomobject]@{Schema=3;Networks=(Update-State $state $entry)})
+        Set-Outcome $base $(if($decision -eq 'Recheck'){'DEGRADED_RECHECK'}elseif($base.Full){'HEALTHY'}else{'PARTIAL'})
+        Publish 'DONE';exit 0
     }
-    NoLink $active
-    $originalHash=Hash $active
-    if(Test-Path -LiteralPath $backup){Remove-Item -LiteralPath $backup -Force}
-    BytesAtomic $backup ([IO.File]::ReadAllBytes($active))
-    if((Hash $backup) -ne $originalHash){throw 'BACKUP_VERIFY_FAILED'}
-    $j=[pscustomobject]@{Schema=1;Root=$root;Hash=$originalHash;Strategy=$current;WasRunning=$true;StartedUtc=[DateTime]::UtcNow.ToString('o')}
-    JsonAtomic $journal $j;$transaction=$true
-    if($reuse){
-        $report.ReusedFullScan=$true
-        $report.WithoutZapret=$previous.WithoutZapret
-        $report.Results=@($previous.Results);$report.ProfilesCompleted=24
-        $required=@(@($good)+@($previous.Baseline.Good)+@($previous.WithoutZapret.Good)|Sort-Object -Unique)
-        Publish 'REUSING_VERIFIED_FULL_SCAN'
-    }else{
-    Publish 'BASELINE_WITHOUT_ZAPRET'
-    StopOwned
-    $without=@(ProbeAll);SameNetwork $net
-    $report.WithoutZapret=Score 'OFF' $without @() $current
-    $required=@(@($good)+@(Successful $without)|Sort-Object -Unique)
-    StartOwned
-    foreach($profile in $manifest.Profiles){
-        Publish ('TESTING '+$profile.Name)
-        SwitchProfile $profile $net $j
-        $rows=@(ProbeAll);SameNetwork $net
-        $score=Score $profile.Name $rows $required $current
-        $report.Results+=@($score);$report.ProfilesCompleted++
-        Log ("SCORE {0} {1}/{2} eligible={3}" -f $score.Name,$score.Passed,$score.Total,$score.Eligible)
-        JsonAtomic $reportPath $report
+
+    # --- Подбор ---
+    $full=$Mode -eq 'Force';$startFailures=0;$scores=@();$early=$null;$original=$base
+    Start-Transaction
+    if($full){
+        Step 1 1 'Проверяю сеть без обхода';Publish 'WITHOUT_ZAPRET'
+        Stop-SuiteService $P;$report.WithoutZapret=Measure-Sites 'OFF';Assert-SameNetwork;Start-SuiteService $P
     }
+    # Сначала стратегии, которые уже выручали в других сетях.
+    $popular=@($state|ForEach-Object {$_.Profile}|Where-Object {$_}|Group-Object|Sort-Object Count -Descending|ForEach-Object {$_.Name})
+    $order=@(@($popular+$known)|Where-Object {$known -contains $_ -and ($full -or $_ -ne $current)}|Select-Object -Unique)
+    $i=0
+    foreach($name in $order){
+        $i++;Step $i $order.Count ('Пробую стратегию '+$name);Publish ('TESTING '+$name)
+        $r=Test-Profile (@($manifest.Profiles|Where-Object Name -eq $name)[0])
+        if(!$r){continue}
+        $scores+=@($r);$report.Results=$scores
+        if($name -eq $current -and (Compare-Score $r $original) -gt 0){$original=$r}
+        if(!$full -and $r.Full -and $r.Online){$early=Confirm-Profile $r $original;if($early){break}}
     }
-    $originalTest=$report.Results|Where-Object Name -eq $current|Select-Object -First 1
-    if(!$originalTest){throw 'ORIGINAL_PROFILE_TEST_MISSING'}
-    $required=@(@($required)+@($originalTest.Good)|Sort-Object -Unique)
-    $dnsSets=@($report.Baseline,$report.WithoutZapret)+@($report.Results)
-    if($reuse){$dnsSets+=@($previous.Baseline)}
-    $dnsLimits=@(GetDnsLimits $dnsSets)
-    $report.DnsLimited=$dnsLimits
-    $ranked=@($report.Results|Where-Object {CandidateEligible $_ $required @()}|Sort-Object @{Expression='Passed';Descending=$true},@{Expression='Current';Descending=$true},@{Expression='AverageMs';Descending=$false})
-    $selection='STRICT'
-    if(!$ranked.Count -and $dnsLimits.Count){
-        $baselineMax=[Math]::Max([int]$originalTest.Passed,[Math]::Max([int]$report.Baseline.Passed,[int]$report.WithoutZapret.Passed))
-        $ranked=@($report.Results|Where-Object {$_.Passed -gt $baselineMax -and (CandidateEligible $_ $required $dnsLimits)}|Sort-Object @{Expression='Passed';Descending=$true},@{Expression='Current';Descending=$true},@{Expression='AverageMs';Descending=$false})
-        if($ranked.Count){$selection='DNS_LIMITED'}
+    $report.DnsBlocked=@(Get-DnsBlocked (@($base)+@($scores)))
+    $winner=$early
+    if(!$winner){
+        $tried=@($report.Verification|ForEach-Object {$_.Name})
+        foreach($c in @(Select-Candidates $scores $original|Where-Object {$tried -notcontains $_.Name}|Select-Object -First 3)){
+            Step 1 1 ('Перепроверяю '+$c.Name);Publish ('VERIFYING '+$c.Name)
+            $winner=Confirm-Profile $c $original;if($winner){break}
+        }
     }
-    $report.SelectionPolicy=$selection
-    $allowedDns=if($selection -eq 'DNS_LIMITED'){@($dnsLimits)}else{@()}
-    $winner=$null;$verified=$null;$report.VerificationAttempts=@()
-    foreach($candidate in ($ranked|Select-Object -First 3)){
-        Publish ('VERIFYING '+$candidate.Name)
-        $profile=$manifest.Profiles|Where-Object Name -eq $candidate.Name|Select-Object -First 1
-        SwitchProfile $profile $net $j
-        $first=Score $candidate.Name @(ProbeAll) $required $current;SameNetwork $net
-        Start-Sleep -Seconds 3
-        $second=Score $candidate.Name @(ProbeAll) $required $current;SameNetwork $net
-        $accepted=(CandidateEligible $first $required $allowedDns) -and (CandidateEligible $second $required $allowedDns) -and (AllPresent $first.Good $candidate.Good) -and (AllPresent $second.Good $candidate.Good)
-        $report.VerificationAttempts+=@([pscustomobject]@{Name=$candidate.Name;Accepted=$accepted;Required=@($required);Expected=@($candidate.Good);First=$first;Second=$second})
-        Log ('VERIFY_RESULT '+$candidate.Name+' '+$first.Passed+'/'+$second.Passed+' accepted='+$accepted);JsonAtomic $reportPath $report
-        if($accepted){$winner=$candidate;$verified=@($first,$second);break}
-    }
-    $stamp=[DateTime]::UtcNow.ToString('o')
-    if($winner){
-        if((ServiceOwner).State -ne 'Running'){throw 'WINNER_NOT_RUNNING'}
-        $report.Winner=$winner.Name;$report.Verification=$verified
-        Remove-Item -LiteralPath $journal -Force;$transaction=$false
-        Remove-Item -LiteralPath $backup -Force
-        if($verified[0].Eligible -and $verified[1].Eligible){StateWrite $net $winner.Good $stamp 0 'SELECTED';$report.Result=if($verified[0].Passed -eq 10 -and $verified[1].Passed -eq 10){'HTTPS_FULL_PASS'}else{'PARTIAL_HTTPS_SELECTED'}}else{StateWrite $net $winner.Good $stamp 0 'PARTIAL_SELECTED' $dnsLimits;$report.Result='PARTIAL_DNS_LIMITED'};Publish 'COMPLETE'
-    }else{
-        RestoreOriginal
-        StateWrite $net $good $stamp 0 'NO_ELIGIBLE'
-        $report.Result='NO_ELIGIBLE_ROLLBACK';Publish 'COMPLETE'
-    }
-    JsonAtomic (Join-Path $base 'LastFullReport.json') $report
+    if($winner){Complete-Transaction;Write-Log ('Выбрана стратегия '+$winner.Name)}
+    else{Undo-Transaction;$winner=$original;Write-Log ('Лучше текущей не нашлось: '+$current)}
+    $entry.Profile=Get-Strategy;$entry.Required=@($winner.MandatoryGood);$entry.Passed=$winner.Passed
+    $entry.Failures=0;$entry.LastScanUtc=[DateTime]::UtcNow.ToString('o')
+    $entry.Streak=if($winner.Full){0}else{[int]$entry.Streak+1}
+    Write-Json $P.State ([pscustomobject]@{Schema=3;Networks=(Update-State $state $entry)})
+    Set-Outcome $winner $(if($winner.Full){'HEALTHY'}elseif(@($winner.MandatoryGood).Count){'PARTIAL'}else{'NOT_FOUND'})
+    Publish 'DONE'
+    if($full){Write-Json $P.FullReport $report}
 }catch{
-    $report.Result='FAILED';$report.Error=$_.Exception.Message
-    if($transaction -and (Test-Path -LiteralPath $journal)){
-        try{RestoreOriginal;$report.Result='FAILED_ROLLBACK_VERIFIED'}catch{$report.Rollback='FAILED';$report.RecoveryError=$_.Exception.Message}
-    }
-    if($taken){try{Publish 'FAILED'}catch{}}
-    Write-Error -Message $report.Error -ErrorAction Continue
-    exit 1
+    $message=$_.Exception.Message;$exit=1
+    if($journal){try{Undo-Transaction}catch{$report.Rollback='PENDING: '+$_.Exception.Message}}
+    if($message -match '^NETWORK_CHANGED'){$exit=if($Mode -eq 'Force'){1}else{0};$report.Result='INTERRUPTED'}else{$report.Result='FAILED'}
+    $report.Error=$message;$report.Strategy=Get-Strategy
+    if($owner){try{Write-Log ('Ошибка: '+$message);Publish 'DONE'}catch{}}
+    $x=Explain $message;Write-Host ('@FAIL '+$x.Code+'|'+$x.Title+'|'+$x.Advice);if($x.Detail){Say $x.Detail}
 }finally{
-    if($fileLock){$fileLock.Dispose()}
-    if($gate){if($taken){$gate.ReleaseMutex()};$gate.Dispose()}
-    Write-Output 'MEGASCRIPT_COMPLETE'
+    if($lock){$lock.Dispose()}
+    Exit-Gate $gate
 }
+exit $exit

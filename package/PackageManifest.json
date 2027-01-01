@@ -1,1110 +1,1094 @@
 {
-    "Schema":  1,
-    "Product":  "Zapret2AdaptiveSuite",
-    "Version":  "2.4-portable",
-    "BundleVersion":  "0.4.6",
-    "EngineVersion":  "1.0.5.2",
-    "CreatedUtc":  "2026-12-13T15:33:35.4943581Z",
-    "Files":  [
-                  {
-                      "Path":  "Adaptive\\Controller.ps1",
-                      "Hash":  "C834F46D35B24901FCA9C66272BAD950004E69E3EB347F24B35491FA0F4DDA8F",
-                      "Bytes":  28044
-                  },
-                  {
-                      "Path":  "Adaptive\\Prepare.ps1",
-                      "Hash":  "86A8496AC4366C1B87D7F17524B4C29EC797EB72C6488B9C2CE60A8EF9F6FC6C",
-                      "Bytes":  6726
-                  },
-                  {
-                      "Path":  "Install.ps1",
-                      "Hash":  "BD4B3BCE69CCCC03F12FF124D321C651E2DE7FDE33164697ED6B8915C17C4BB6",
-                      "Bytes":  22705
-                  },
-                  {
-                      "Path":  "Launcher.cs",
-                      "Hash":  "33E6CB8DEAE3A595074D65BD1782FA39F90853C59D4B447E0061AE383A597FBC",
-                      "Bytes":  6042
-                  },
-                  {
-                      "Path":  "Launcher.exe",
-                      "Hash":  "F804BBB5709B5A39CA388AF009A4BD0D822AD20E76CD21E8C386B85EB5D39A17",
-                      "Bytes":  12800
-                  },
-                  {
-                      "Path":  "Launcher.manifest",
-                      "Hash":  "7B290A1A15015CABE8F68B83AE49315C6FC124BB6B59CB615A1EFFC111091197",
-                      "Bytes":  402
-                  },
-                  {
-                      "Path":  "README_RU.txt",
-                      "Hash":  "1132C62798FBF8C59298B850B96FFBD603ABAADBF276529DBB3FC522C9881FEF",
-                      "Bytes":  5796
-                  },
-                  {
-                      "Path":  "Zapret2\\.service\\hosts",
-                      "Hash":  "759E0CFEDE3F4FD0DDC1A26EE40E457C10BBB2488F1E977B02E7F20EEB66BB7B",
-                      "Bytes":  269
-                  },
-                  {
-                      "Path":  "Zapret2\\.service\\ipset-service.txt",
-                      "Hash":  "C39BF4E1B151C7D0D42FE7DAE4C09E01AC26806A1FF4060AE456C7FB22087651",
-                      "Bytes":  572927
-                  },
-                  {
-                      "Path":  "Zapret2\\.service\\repository.txt",
-                      "Hash":  "ACFEF843C1F339F1F50944CEF169467F28DB29DD99FB14B46043CA7A18EC9B1A",
-                      "Bytes":  29
-                  },
-                  {
-                      "Path":  "Zapret2\\.service\\version.txt",
-                      "Hash":  "8A29179F3D8432F59D39A091D09D9DCDC8F41FB1AEC6FAE0E2DC41565F52CE70",
-                      "Bytes":  7
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\cygwin1.dll",
-                      "Hash":  "103104A52E5293CE418944725DF19E2BF81AD9269B9A120D71D39028E821499B",
-                      "Bytes":  2954293
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\http_iana_org.bin",
-                      "Hash":  "3E4FB49B1323DDF2F8E691B1CBE804207B4E849711D76F79EBF2B54247A9285E",
-                      "Bytes":  427
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_4pda_to.bin",
-                      "Hash":  "E065870CB0D13152E6132807BBF42218A9E7CD8D96F5602B61674CC540F3A56E",
-                      "Bytes":  1250
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_5ka_ru.bin",
-                      "Hash":  "247DCD97F53BFAE5482E4B2B66ACDB01E48EE6C29C5CA526C9B241FA38C233B5",
-                      "Bytes":  1250
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_dbankcloud_ru.bin",
-                      "Hash":  "F7A1C1CFFC8F65BD47412B7CA5588653D21EEC916BB79203C9914890A62874DF",
-                      "Bytes":  1357
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_dbankcloud_ru_v2.bin",
-                      "Hash":  "E065870CB0D13152E6132807BBF42218A9E7CD8D96F5602B61674CC540F3A56E",
-                      "Bytes":  1250
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_lemana_pro.bin",
-                      "Hash":  "C2FF932A40D69A61321C1FA091A6182E16A2FB85F36881B6864F864F07508848",
-                      "Bytes":  1357
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_rutube_ru.bin",
-                      "Hash":  "74B1DFBDEC125263C9407436658B0A848B8F0A934B8063D11571A6A2146A4A7B",
-                      "Bytes":  1357
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_steam_chat_com.bin",
-                      "Hash":  "1DA1407166F5D2ADE80F1D3C86D828178E13F08050C40FDA2B0A4D276318642A",
-                      "Bytes":  1357
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_steamcommunity_com.bin",
-                      "Hash":  "2FE18B3BD20807D36704D0B072092EE49AE84EDCA907A4420AB9A0F0F28FDDCF",
-                      "Bytes":  1200
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_steamstatic_com.bin",
-                      "Hash":  "4F1468ADCC30AC7FFD9E04627C7289968F8C4AE476626D05F282DA8064FE64B4",
-                      "Bytes":  1357
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_tencent_com.bin",
-                      "Hash":  "D250051D6200946A7BA0629C59C5641432957FA3513081A6C3C5AAA91A62AC03",
-                      "Bytes":  1231
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\quic_initial_www_google_com.bin",
-                      "Hash":  "F4589C57749F956BB30538197A521D7005F8B0A8723B4707E72405E51DDAC50A",
-                      "Bytes":  1200
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\stun.bin",
-                      "Hash":  "9CD5469309780CA56C0BD97266524A48C7EE529D02C3179CFECB20B260A59641",
-                      "Bytes":  100
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\stun2.bin",
-                      "Hash":  "B7C2497496039C541F7337AC8536813F0A1CF52363AB2FAA5213B7816D458813",
-                      "Bytes":  120
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_4pda_to.bin",
-                      "Hash":  "EEFEAF09DDE8D69B1F176212541F63C68B314A33A335ECED99A8A29F17254DA8",
-                      "Bytes":  284
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_5ka_ru.bin",
-                      "Hash":  "1E8871E272591C5A277D38A6166AF597C1FECB1CF58E85162E8F1968EC08D018",
-                      "Bytes":  654
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_awswaf_com.bin",
-                      "Hash":  "6405E264EFF9F33632E727F6D696FF39503D3652F0F0BE00921F06F97720A5B0",
-                      "Bytes":  1100
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_max_ru.bin",
-                      "Hash":  "4EE0870ABE0A0128600B0095189987BA1D210DAE8BF963BC725AFF49CF922624",
-                      "Bytes":  664
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_sochi_park.bin",
-                      "Hash":  "AD552922ACFE029521DA884EA29F4BB28BB6BDCEE9B1A70B46ADBFD266C11D4D",
-                      "Bytes":  244
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_steam_chat_com.bin",
-                      "Hash":  "388E9A09BB2758EBBCE34A0E27D8EFA41BBD59954C9C32D8FB74B4BCE2D99C67",
-                      "Bytes":  1100
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_steamstatic_com.bin",
-                      "Hash":  "3F8BA0B0DE17A3FEDA593EF2CD82A1B44CA566F96ACAA42F6FCCD69F2484ECEA",
-                      "Bytes":  1100
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_teamspeak_com.bin",
-                      "Hash":  "1336B7529C050A9C5A4728368430686311C448D4B3BA61BFC8D1E10A15DE438A",
-                      "Bytes":  1100
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_www_google_com.bin",
-                      "Hash":  "936C2BEE4CFB80AA3C426B2DCBCC834B3FBCD1ADB17172959DC569C73A14275C",
-                      "Bytes":  681
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\tls_clienthello_www_sferum_ru.bin",
-                      "Hash":  "E6DD8D724EECC6A7340BF64E2EBEC81C60BC4E078C6F702B4B6BA9BF184180AD",
-                      "Bytes":  661
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\fake\\zero_512.bin",
-                      "Hash":  "076A27C79E5ACE2A3D47F9DD2E83E4FF6EA8872B3C2218F66C92B89B55F36560",
-                      "Bytes":  512
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\killall.exe",
-                      "Hash":  "75904AE3703C65806523678866BE19A36BC91144BED81D0F14EA01980E1BE34B",
-                      "Bytes":  23059
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\BUILD.json",
-                      "Hash":  "0B31A159CAD397EE430519C8FF54EE98FCDD16A4F05C3F30A4EA506E9C717EB2",
-                      "Bytes":  321
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\DEPENDENCIES.txt",
-                      "Hash":  "783C342E6BA7EE71825C46E036C981F57D7663B2195DDF1EDD0703D57807BF01",
-                      "Bytes":  401
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\altgraph\\LICENSE",
-                      "Hash":  "6C194D6DB0C64D45535D10C95142B9B0CDA7B7DCC7F1DDEE302B3D536F3DBE46",
-                      "Bytes":  1002
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\anyio\\LICENSE",
-                      "Hash":  "5361AC9DC58F2EF5FD2E9B09C68297C17F04950909BBC8023BDB82EACF22C2B0",
-                      "Bytes":  1081
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\certifi\\LICENSE",
-                      "Hash":  "E93716DA6B9C0D5A4A1DF60FE695B370F0695603D21F6F83F053E42CFC10CAF7",
-                      "Bytes":  989
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\cffi\\LICENSE",
-                      "Hash":  "5BA24DDC57067F9249ADD644C3AFC41A5D6DC37E23433EF759D95DF370B0AF63",
-                      "Bytes":  1123
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\cryptography\\LICENSE",
-                      "Hash":  "3E0C7C091A948B82533BA98FD7CBB40432D6F1A9ACBF85F5922D2F99A93AE6BB",
-                      "Bytes":  197
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\cryptography\\LICENSE.APACHE",
-                      "Hash":  "AAC73B3148F6D1D7111DBCA32099F68D26C644C6813AE1E4F05F6579AA2663FE",
-                      "Bytes":  11360
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\cryptography\\LICENSE.BSD",
-                      "Hash":  "602C4C7482DE6479DD2E9793CDA275E5E63D773DACD1ECA689232AB7008FB4FB",
-                      "Bytes":  1532
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\h11\\LICENSE.txt",
-                      "Hash":  "37DB5BB85926DB28A427A25867F10B1232003AEA1BE69CCB851138ADB8E6F361",
-                      "Bytes":  1124
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\h2\\LICENSE",
-                      "Hash":  "7A65A5AF0CBABF1C16251C7C6B2B7CB46D16A7222E79975B9B61FCD66A2E3F28",
-                      "Bytes":  1102
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\hpack\\LICENSE",
-                      "Hash":  "763A9342A04DF62046C9DC748A5287934EB0A5331C6863B3CA0AEE20E18CB4ED",
-                      "Bytes":  1080
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\httpcore\\LICENSE.md",
-                      "Hash":  "FDCB59154C74CBABA16A11242F7740BEA9F23D6FEB5547917D8C5F94A80392A5",
-                      "Bytes":  1518
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\httpx\\LICENSE.md",
-                      "Hash":  "4EC59D544F12B5F539A3A716FD321AC58CCD8030B465221F2C880200CDF28D8D",
-                      "Bytes":  1508
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\hyperframe\\LICENSE",
-                      "Hash":  "763A9342A04DF62046C9DC748A5287934EB0A5331C6863B3CA0AEE20E18CB4ED",
-                      "Bytes":  1080
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\idna\\LICENSE.md",
-                      "Hash":  "1A9A4F0E3D479A27240DDD59A9137A66AB4A0F9DFDC8CA6188CC0BFD85187F04",
-                      "Bytes":  1541
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\packaging\\LICENSE",
-                      "Hash":  "CAD1EF5BD340D73E074BA614D26F7DEACA5C7940C3D8C34852E65C4909686C48",
-                      "Bytes":  197
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\packaging\\LICENSE.APACHE",
-                      "Hash":  "0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594",
-                      "Bytes":  10174
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\packaging\\LICENSE.BSD",
-                      "Hash":  "B70E7E9B742F1CC6F948B34C16AA39FFECE94196364BC88FF0D2180F0028FAC5",
-                      "Bytes":  1344
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\pefile\\LICENSE",
-                      "Hash":  "B44409C067C6DA52BFB54BB6624FB11A7B52157C3A13AE1400232F8196E86AD3",
-                      "Bytes":  1083
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\pycparser\\LICENSE",
-                      "Hash":  "0A9E78156AE8B96CAF1B4F11AC2DF424B83DE29736F9E757630548A6272FDF90",
-                      "Bytes":  1543
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\pyinstaller\\COPYING.txt",
-                      "Hash":  "DCF75FDB959DB1E3B41C0F8505069D2ECE781B5EC6B3D0A4D30975CFC6580245",
-                      "Bytes":  32138
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\pyinstaller-hooks-contrib\\LICENSE",
-                      "Hash":  "91D0BAAFF00773038E72C0A1FC9D5D2D38706B7A2B9C04F34296608F931B9CD0",
-                      "Bytes":  27666
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\Python.txt",
-                      "Hash":  "E502C6B880FF58D614901495A9009C136539CD0B1E2A2ABB8FC00B934C203419",
-                      "Bytes":  36874
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\pywin32-ctypes\\LICENSE.txt",
-                      "Hash":  "DFA83B3E2709ADFCDB838D9AD55823CA674ABB780E60563D9DD9544CCBF785E9",
-                      "Bytes":  1644
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\setuptools\\LICENSE",
-                      "Hash":  "5A57CB4DB85E2A2DD88C290628908ADD57E3451449E0A9A71FDFB38776FD759D",
-                      "Bytes":  1076
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\setuptools\\LICENSE.APACHE",
-                      "Hash":  "0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594",
-                      "Bytes":  10174
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\setuptools\\LICENSE.BSD",
-                      "Hash":  "B70E7E9B742F1CC6F948B34C16AA39FFECE94196364BC88FF0D2180F0028FAC5",
-                      "Bytes":  1344
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\setuptools\\LICENSE.txt",
-                      "Hash":  "30C23618679108F3E8EA1D2A658C7CA417BDFC891C98EF1A89FA4FF0C9828654",
-                      "Bytes":  1107
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\tg-ws-proxy.txt",
-                      "Hash":  "2A98256DF06052C3B132CF522E356DA90ADE2F749B6F7435F7CDAFD1D9123FA2",
-                      "Bytes":  1065
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\licenses\\typing_extensions\\LICENSE",
-                      "Hash":  "3B2F81FE21D181C499C59A256C8E1968455D6689D269AA85373BFB6AF41DA3BF",
-                      "Bytes":  13936
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\SHA256SUMS.txt",
-                      "Hash":  "8F2FC6D023CB24BC408AF6D9AD522BC1328ADF4A561146F9842B0E156CD67442",
-                      "Bytes":  3027
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\telegram\\zapret-telegram.exe",
-                      "Hash":  "D612DFA3A5604D7102C97D7E6EE33604F929D21E4BC7524150D62A1A97968308",
-                      "Bytes":  14773048
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\WinDivert.dll",
-                      "Hash":  "16ABD6A029E65557C6A309BEA7B13BF81FFF4E193567582E1CDDBF6719F323E0",
-                      "Bytes":  47616
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\windivert.filter\\windivert_part.discord_media.txt",
-                      "Hash":  "EA0253E1AD6C435862F48B422FD2196C97E32570226AAE0DDD4FBE79AA56BA52",
-                      "Bytes":  600
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\windivert.filter\\windivert_part.quic_initial_ietf.txt",
-                      "Hash":  "BAC79F529B582AC15142D9593358B4D5317CFB630AD55DE982A47C2FD340BD53",
-                      "Bytes":  160
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\windivert.filter\\windivert_part.stun.txt",
-                      "Hash":  "3354EE5DB83B9BFD211596977DD5FCA371827A3641707B7D6752AB65B4B6A445",
-                      "Bytes":  98
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\windivert.filter\\windivert_part.wireguard.txt",
-                      "Hash":  "C979C8A6C1D8C4586869F8FCEFC9E3971CE98780BF03724FBFBCC6AF828F2822",
-                      "Bytes":  169
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\WinDivert64.sys",
-                      "Hash":  "8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2",
-                      "Bytes":  94144
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\winws2.exe",
-                      "Hash":  "EB9807972C15F05A00416B0549D766A71C9186F8101D406E3CC6C16278164D9E",
-                      "Bytes":  656384
-                  },
-                  {
-                      "Path":  "Zapret2\\bin\\zapret-native.dll",
-                      "Hash":  "9B08B121EB7EBC6C7C4A3FBB31A5D5C26767787EF7C38FB48D97BCCEA48D00BE",
-                      "Bytes":  4096
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\ADVANCED.md",
-                      "Hash":  "865126093AAE070F651570504D3BE58A1195BEF4216926685187E5E7550A806C",
-                      "Bytes":  42015
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\COMPATIBILITY.md",
-                      "Hash":  "E416CDB1A5604191A4AE99E9E81CF210506C43BD5E17C9558C9ECF34F13194C4",
-                      "Bytes":  491
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\CUSTOM-PARAMETERS.md",
-                      "Hash":  "24EEBED5FF702A4934EB3864790641486FA10BC1DA122FC674DAF082648FDB5D",
-                      "Bytes":  7948
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\MAINTAINING.md",
-                      "Hash":  "93D137B69A6D7951136123F586817E356DC95BDEB3F5DB9FC591641776DECDFC",
-                      "Bytes":  19225
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\MANUAL_TEST.md",
-                      "Hash":  "F5007E63D76A10A440A6D9EA31100CC2B47F3027A12A49D82926A36E5B732097",
-                      "Bytes":  5546
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\PERFORMANCE.md",
-                      "Hash":  "5984334E5BE210921C44533EEED7F2264E95C48C048EADBC428F0E6D85CCEA82",
-                      "Bytes":  12967
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\STABILITY.md",
-                      "Hash":  "8852DDCC9E56FC3A071E7A9FE069749E3007C7C66D80CF79F67B3978CC8E7E5D",
-                      "Bytes":  3201
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\SUPPORT.md",
-                      "Hash":  "AB23A7D5527F231A6070F9388FBD4A6DBA8736988EA3F7BAD44A6F6AB49C2D85",
-                      "Bytes":  15977
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\TELEGRAM.md",
-                      "Hash":  "8FFE90AA69485BE97B004775613BE11ECA5D2B8574761139AF4A0A9A375F4151",
-                      "Bytes":  11821
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\third_party\\tg-ws-proxy\\LICENSE",
-                      "Hash":  "2A98256DF06052C3B132CF522E356DA90ADE2F749B6F7435F7CDAFD1D9123FA2",
-                      "Bytes":  1065
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\third_party\\tg-ws-proxy\\SOURCE.json",
-                      "Hash":  "0E2529662ED06934C3021A828B4A4E39A495FC25CD69959F8D5056C861C88579",
-                      "Bytes":  1867
-                  },
-                  {
-                      "Path":  "Zapret2\\docs\\UPDATING.md",
-                      "Hash":  "39BCA0E93578E256ABEAE57C97635976601C61EE8BF561590AF92595742D68F6",
-                      "Bytes":  8775
-                  },
-                  {
-                      "Path":  "Zapret2\\ENGINE_VERSION",
-                      "Hash":  "88F3FFBF20D91B6D421543AF782F27CE049A15221E1EDF8EC6BCF1D57733D869",
-                      "Bytes":  812
-                  },
-                  {
-                      "Path":  "Zapret2\\LICENSE.txt",
-                      "Hash":  "868979CE2EE750EF5C24C60E62820B15A7EF5CFE3C0511747189D3BE08544138",
-                      "Bytes":  1104
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\ipset-all.txt",
-                      "Hash":  "C39BF4E1B151C7D0D42FE7DAE4C09E01AC26806A1FF4060AE456C7FB22087651",
-                      "Bytes":  572927
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\ipset-exclude.txt",
-                      "Hash":  "96C03954012765CE4AB03B9C30F29AB1CA1B698C6752224D03828E6D182EB0FC",
-                      "Bytes":  135
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\ipset-exclude-user.txt",
-                      "Hash":  "62949FE6FE7456274133700292263E6692B796901ECABE85E53E288F45621BC4",
-                      "Bytes":  68
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\ipset-none.txt",
-                      "Hash":  "A42B74BF1BC9E8EC5E3DB2E13CA8BB203B9C4A7372126D5923840094D2556864",
-                      "Bytes":  67
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\list-discord-web.txt",
-                      "Hash":  "DDDFFD0446F5E93FDA17EAFFF03F266227AA5B64D7385B875F690F0A61B000B0",
-                      "Bytes":  122
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\list-exclude.txt",
-                      "Hash":  "F81158A624783FD4E293E47E8B7E476E2C84128D9CA6ED7EB6A5E78E259BF63B",
-                      "Bytes":  1753
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\list-exclude-user.txt",
-                      "Hash":  "7C7283BDEB9308E038F15B5DAD923A30520DA40F285D6368A03BAC8B5D3F5BC3",
-                      "Bytes":  76
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\list-general.txt",
-                      "Hash":  "9D2864767BD9EB8A2FF2AFE13A867A8A2529FE9B5DF0D2ECD505256038EEEE81",
-                      "Bytes":  1093
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\list-general-user.txt",
-                      "Hash":  "F29EBFBEAE6B2C9E2595E6FEC0D5932BF95954713A210F32A523CB945316F294",
-                      "Bytes":  104
-                  },
-                  {
-                      "Path":  "Zapret2\\lists\\list-google.txt",
-                      "Hash":  "CB5E600DE20FF88922106912CF72A05F0A506FF31620B51D01381F311D929449",
-                      "Bytes":  479
-                  },
-                  {
-                      "Path":  "Zapret2\\lua\\zapret-antidpi.lua",
-                      "Hash":  "31C9DD75B0BD55E98E5306293F2BE81E9D2ECADCBBF9157394FF37DCFF7DC85A",
-                      "Bytes":  51782
-                  },
-                  {
-                      "Path":  "Zapret2\\lua\\zapret-auto.lua",
-                      "Hash":  "C2028F544134B0DEC33F054AC54FE4F2315D969BA034601456F72017FD5F8528",
-                      "Bytes":  20988
-                  },
-                  {
-                      "Path":  "Zapret2\\lua\\zapret-lib.lua",
-                      "Hash":  "B67A470F23B00A8D6E732C4E5135A39B224511E0B71809D5F4616ADF62674980",
-                      "Bytes":  92970
-                  },
-                  {
-                      "Path":  "Zapret2\\lua\\zapret-next.lua",
-                      "Hash":  "0900D7C5830CF05534E055602102358F2AD6A5CE46D940F220517A58F94F267B",
-                      "Bytes":  2120
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\_base.txt.in",
-                      "Hash":  "84B845BA7A2B479027BB788F5012E516AC6D929D6F6B3574E9FE975866EA4C1B",
-                      "Bytes":  1242
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\_profiles.txt.in",
-                      "Hash":  "EBBD25FFE50392914B9E6D53D21D6D79090E46BFC2CF13153751528543850B94",
-                      "Bytes":  2443
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT.txt.in",
-                      "Hash":  "DB7AF41CCF6B0E5D7FB46F68E1D2F2596BD5D5EF1558712625E21FDBF82ACA24",
-                      "Bytes":  2557
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT10.txt.in",
-                      "Hash":  "A3F5FD14F5CF0390FE73598C4E5436D98249DC6DA1912514EF724FF5A48B390F",
-                      "Bytes":  1993
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT11.txt.in",
-                      "Hash":  "6AE946F4B8E745A3CD1F603BB5C236859FB1516A89334D67944CBFBA2A1952CE",
-                      "Bytes":  2880
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT12.txt.in",
-                      "Hash":  "B98FFD2254469F51FA2A6ADA4116669F79EB5FFB321DD679CC58EBBC49BDDAD8",
-                      "Bytes":  2809
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT13.txt.in",
-                      "Hash":  "EFB17801796EAB9238EF2C2D8B80EF0E7ED5E8E4FF3AB011EC417835DB61061C",
-                      "Bytes":  2598
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT2.txt.in",
-                      "Hash":  "6DD36F58D8BB89A10F34F86092751D9276B12CC474F7A5C55A115C204660B002",
-                      "Bytes":  1452
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT3.txt.in",
-                      "Hash":  "14F19B6376133A2A70C61E017D879986629F8A74C33E02A531C2C6B6D62C0722",
-                      "Bytes":  2523
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT4.txt.in",
-                      "Hash":  "E70AA133D6EA6C632AC03EE4278AF0D174A4903BA93B5070E3666478FB1E6322",
-                      "Bytes":  2384
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT5.txt.in",
-                      "Hash":  "3D55B3A87C16FBC70938575BF64D750D9B9161CCADFD3BE08B4E9A76F22DF812",
-                      "Bytes":  2077
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT6.txt.in",
-                      "Hash":  "AD31229E55A6B958E54C981AAC90DA6965DAD3EAC4F5170B9CDA270E024542ED",
-                      "Bytes":  1452
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT7.txt.in",
-                      "Hash":  "3FAEB86D848C23856BFFEFB21804A4D3B7054A76274C4E389848FB5EDC1ECFE4",
-                      "Bytes":  1291
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT8.txt.in",
-                      "Hash":  "479408257B1122036B25A5CEC6920AA204306DC1CCB6221303329FC6D4E414F2",
-                      "Bytes":  1710
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\ALT9.txt.in",
-                      "Hash":  "767D37F3688E53A359F548B4A243F6F64AD664C0D204DB736A86C4F3AD810E13",
-                      "Bytes":  1464
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\EXP.txt.in",
-                      "Hash":  "E7313A6750A1C6E9B135BCC77769895B3081BFC7973A0939633D8F2D9DF24FB9",
-                      "Bytes":  3365
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\FAKE TLS AUTO ALT.txt.in",
-                      "Hash":  "AA8A279FB10C071C49177EECE10AEA38A9BACA7A4935056DA16BD7F7976B9163",
-                      "Bytes":  2713
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\FAKE TLS AUTO ALT2.txt.in",
-                      "Hash":  "81927A75B57F6DD0399CB7F752E4C94B6A9582CA97C18561A7A36D838BA0B0FA",
-                      "Bytes":  2677
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\FAKE TLS AUTO ALT3.txt.in",
-                      "Hash":  "FB206ECDADE71B0D0F108D72406555B9B580E885019DECC4C7091B63B4B198F3",
-                      "Bytes":  2524
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\FAKE TLS AUTO.txt.in",
-                      "Hash":  "2F8D4353EBB0805EB079568CEFABCEBAA26A3BCDFF252E8F4A3BDBB06D0F02C4",
-                      "Bytes":  3586
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\general.txt.in",
-                      "Hash":  "E36DD7E0B86BCF99C57BC3CE73F72ECC488E40FB764D5D7A1D65BED072F04278",
-                      "Bytes":  1673
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\NEXT BALANCED.txt.in",
-                      "Hash":  "AE5F1965D29A3038A42EE977F5FBB2BF439F5CE838F7C6E93B8D1E5211E1C6D1",
-                      "Bytes":  1199
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\NEXT SAFE.txt.in",
-                      "Hash":  "61EEB187C4FF3C7CE2A80937B55EECB80D6AD7F4F7CA517DF26F63E6BF6DA67C",
-                      "Bytes":  1181
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\SIMPLE FAKE ALT.txt.in",
-                      "Hash":  "EF811B95CAECA6B5EFDA3C5F76F9E562164B9854D2A983665EC95C7AC17DC952",
-                      "Bytes":  1999
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\SIMPLE FAKE ALT2.txt.in",
-                      "Hash":  "12532BFDDD2912780AB892CA0FFF7344AF9F949672A7AF25677428EFDA5229BA",
-                      "Bytes":  1977
-                  },
-                  {
-                      "Path":  "Zapret2\\presets\\SIMPLE FAKE.txt.in",
-                      "Hash":  "854A1818847C7DD1F4E711E10F82824800497B8B608F2955B61C426853748160",
-                      "Bytes":  1687
-                  },
-                  {
-                      "Path":  "Zapret2\\README.md",
-                      "Hash":  "6FC46A94941DC648C9C59F0D323DFC65CA13BB4FAEE428CBDA1629A0BC26DD5C",
-                      "Bytes":  14486
-                  },
-                  {
-                      "Path":  "Zapret2\\SECURITY.md",
-                      "Hash":  "F4C28E0A8F72E150984A591EB79984F4AF3BA3B175FE5FEDFCE8A3EA6616A7BB",
-                      "Bytes":  5144
-                  },
-                  {
-                      "Path":  "Zapret2\\service.bat",
-                      "Hash":  "DF85A5E7B2720FEB1BE48CD4859B8E91EC4D94EF85A8521E87C803FA4770EBD3",
-                      "Bytes":  758
-                  },
-                  {
-                      "Path":  "Zapret2\\SHA256SUMS.txt",
-                      "Hash":  "92D1B5F4F038176EF9080EB3C16F6277B0CC906B76B503F4D51D86EC91B4E7B8",
-                      "Bytes":  7471
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT).bat",
-                      "Hash":  "FE5B5E8B9CCE9BFACCEECFE4958A7DA356F46125159BF6735FB218A576ABDBEC",
-                      "Bytes":  54
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT10).bat",
-                      "Hash":  "1277851B3E2A20CB8FD7B6FF9784EF2A406E99E4FA73E34213A8860ACD4C57CD",
-                      "Bytes":  56
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT11).bat",
-                      "Hash":  "10F6E4D57951E8864A8C69A12673B955BD1B148C34467FAA7C022C368653B2BA",
-                      "Bytes":  56
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT12).bat",
-                      "Hash":  "8E98515E335D4033B88AC01BA69C6FFAC1B4BAA065E63F962EBFE560E223A3AC",
-                      "Bytes":  56
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT13).bat",
-                      "Hash":  "9A7C199D31126CEC3F37F537CD42270133D3B9A3761341E7C0A53CBF8EF47CBA",
-                      "Bytes":  56
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT2).bat",
-                      "Hash":  "C3722473AF1FE25F929BF5F4369348F76F206D4E9A8D7A8E9100A91794D8858E",
-                      "Bytes":  55
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT3).bat",
-                      "Hash":  "4ACD055DF399ED341883A68F1B6FDA4287836F7F586D870DBA409320FDF4711F",
-                      "Bytes":  55
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT4).bat",
-                      "Hash":  "10BDDA429D27F018C43B75A94B716468FCA0D2AE7EE21FFB6B71B3DB7C9BE79A",
-                      "Bytes":  55
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT5).bat",
-                      "Hash":  "283F1671BCC0E18836DC203EB13A7D0D4B027E64BEA313724811F9FCF090978A",
-                      "Bytes":  55
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT6).bat",
-                      "Hash":  "1E24BA958719DA9CC2A88BBC081D800BCEF41CA17DB448ADFE7789E787B994FC",
-                      "Bytes":  55
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT7).bat",
-                      "Hash":  "179A1AB47F7432C0E80A1C7B741660CCD0C57176904A9BBF47DF7FDB4BF53102",
-                      "Bytes":  55
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT8).bat",
-                      "Hash":  "F9E423E22CDC15821E8A3E1F801444BDC5CB12CC90A9B9ED8D644FA89873640F",
-                      "Bytes":  55
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (ALT9).bat",
-                      "Hash":  "2734EA036275FE7632698DF2B81FCCFB00028D70AF59FD1A2EDF7985E753095E",
-                      "Bytes":  55
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (EXP).bat",
-                      "Hash":  "D3382AC7E35D1428CB14C9732762085FBD4DE76D033191CCFCC4D295F6694B4F",
-                      "Bytes":  54
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (FAKE TLS AUTO ALT).bat",
-                      "Hash":  "09FADCF3A8FEC00DD763F3FB47699FF03B5258CA861887D0240079C409C44037",
-                      "Bytes":  68
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (FAKE TLS AUTO ALT2).bat",
-                      "Hash":  "96F5891719A2CC9E155401D659759EFC72787E0B0A78FD647055FAD1DD92309F",
-                      "Bytes":  69
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (FAKE TLS AUTO ALT3).bat",
-                      "Hash":  "9A76F6FF10A3C3DC323B7BE0A1D92B2D7AD9DA91B6236046152E395010701E4D",
-                      "Bytes":  69
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (FAKE TLS AUTO).bat",
-                      "Hash":  "FE03CF2BACCBB470767F8F529FA53F49C43045220E0824A9A21FC25C7477FCAF",
-                      "Bytes":  64
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (NEXT BALANCED).bat",
-                      "Hash":  "FE705E8EB36868E6F183FE97B32BD8E475A3D778240A6BD840EDAC2BA7CE5EDD",
-                      "Bytes":  64
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (NEXT SAFE).bat",
-                      "Hash":  "A348B4E9D67714E5B1A7078D602D3021C36FF3FEAB319E89C7D4DFEA16151CB0",
-                      "Bytes":  60
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (SIMPLE FAKE ALT).bat",
-                      "Hash":  "81FF52CAF1B267A8A3C2E3E9DC82AABDA0E1DE6E281D223A8E6F77F1F52379D3",
-                      "Bytes":  66
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (SIMPLE FAKE ALT2).bat",
-                      "Hash":  "D5C91D90EBECBC7AC2E1DD073BCDC4BDF6578B9EBAACE928EE53A1DC12BCC7DB",
-                      "Bytes":  67
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general (SIMPLE FAKE).bat",
-                      "Hash":  "E8CA6DE49B2B1B7DFD1ABB8206123198B8383ADE710FC5D7006E0A307F99D460",
-                      "Bytes":  62
-                  },
-                  {
-                      "Path":  "Zapret2\\strategies\\general.bat",
-                      "Hash":  "DF86F64796B7EA6A595052B9384918CC31FF61FD6A7498671D1ED2BB2059310D",
-                      "Bytes":  58
-                  },
-                  {
-                      "Path":  "Zapret2\\THIRD_PARTY_NOTICES.md",
-                      "Hash":  "66A2D16B41F4E977C086DB1425DB294BD63099B32C50188B7F5D9C72B0DFC3C9",
-                      "Bytes":  6992
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\bundle-operation.ps1",
-                      "Hash":  "F1AAA5F7AB0C57BF7B8D880B8CA9522668E137B7E8DAABB950D5A4925647CC89",
-                      "Bytes":  1103
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\check_updates.enabled",
-                      "Hash":  "FE096A06D67909206CCB28FE0AF9157FBC4A4F22E4B174EF3FAEABEAA80852C8",
-                      "Bytes":  9
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\clear-discord-cache.ps1",
-                      "Hash":  "C4909C1D6E768EBB0EFA853CDD5E14F0D6CD2388C3AFE16889D589649D6EC0C8",
-                      "Bytes":  4273
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\compatibility wizard.bat",
-                      "Hash":  "FA5212D1168B247ADAA1793EC15F0AB213C44A72EB9C3EF1C64A096746B9B569",
-                      "Bytes":  703
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\compatibility-targets.json",
-                      "Hash":  "AAC0F9577AEBE85DEDF506665A06A73EC2EEE15E07D51594F176F1D6DFF83123",
-                      "Bytes":  1067
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\compatibility-wizard.ps1",
-                      "Hash":  "C6FAF9C21C80E15F58933EDDAA0BA8B15C73963D66C749D0862713470AE2137D",
-                      "Bytes":  1817
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\compatibility-wizard-core.ps1",
-                      "Hash":  "01E1A92A37277431465D6EB6557F077C96EA29B71060679792DC3D2714C6AAEF",
-                      "Bytes":  13473
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\compatibility-wizard-main.ps1",
-                      "Hash":  "B793FA2AF00761ECA9072C976929A443D696CAED9E478B7FC92AA36B3E4D64A6",
-                      "Bytes":  28435
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\compatibility-wizard-network.ps1",
-                      "Hash":  "0DB2C01D4C61C5CF64A33A21D7E152A5107F30E55AB556A129DB426440ACA5BA",
-                      "Bytes":  20250
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\compatibility-wizard-preflight.ps1",
-                      "Hash":  "466627C2C88893B6A143C3B0630475EBE2766F01C2E2CCEA01F16EF009B03D8E",
-                      "Bytes":  18181
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\compatibility-wizard-simulation.ps1",
-                      "Hash":  "844B636AB2B7B04313851717F8334CD5678B5674CE5DBC0EB450A602F0E165BD",
-                      "Bytes":  8623
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\config-settings.ps1",
-                      "Hash":  "5ABE071F6417AC44502981270318DDC8881DF63CF297DA8F188109380B3E78C3",
-                      "Bytes":  4868
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\diagnose discord voice.bat",
-                      "Hash":  "EFC61B0BE669D082A48B1641381551D2B33071208A91148E745EFE21D18A0DB8",
-                      "Bytes":  567
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\discord_fake.mode",
-                      "Hash":  "F7F231AAAB93648326BF4C46F5C1944485D5FBEE77603104E881A7CC4E58D4A5",
-                      "Bytes":  9
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\discord-voice-diagnostic.ps1",
-                      "Hash":  "92BA7AC415A2F7E5C6905F4E699CE3E6ABAC5695AB187B69D86702600C89B060",
-                      "Bytes":  20379
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\dns-native.cs",
-                      "Hash":  "852613CF7862489FA93D33CA819B08431AD25FE41BFC478A43628C79453A32A4",
-                      "Bytes":  7114
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\dns-settings.ps1",
-                      "Hash":  "602C143C2F7C7908F7EBB4CECA8917B1D320F01B7B87D852CCB5ED9552303EE6",
-                      "Bytes":  25417
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\engine-control.ps1",
-                      "Hash":  "367ECBF6AA8D2BC76BC1BE674EEA809E8B8E0EB1E7537C3B5BD910BE8F621C73",
-                      "Bytes":  9084
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\ensure-user-lists.ps1",
-                      "Hash":  "1726FA9FA3909E74FB7298925D407F2AF688D73FB6E138AB5B75F139A3242443",
-                      "Bytes":  1359
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\environment-diagnostics.ps1",
-                      "Hash":  "7BF4ED8460B08FBA9D7EC37B3D2F24E7CC6A798774BD2941C2D7FD26FAD25666",
-                      "Bytes":  3713
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\game_fake.mode",
-                      "Hash":  "F7F231AAAB93648326BF4C46F5C1944485D5FBEE77603104E881A7CC4E58D4A5",
-                      "Bytes":  9
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\game_filter.mode",
-                      "Hash":  "C281DFD877988953376B6040E2613FCF403E301F3B3203B841564AFDAE33AD33",
-                      "Bytes":  5
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\game_tcp.ports",
-                      "Hash":  "B785D818AD72A470A8735C35DAA2B950AFE17F9B201B0D4BB603B782F077C0F5",
-                      "Bytes":  12
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\game_udp.ports",
-                      "Hash":  "B785D818AD72A470A8735C35DAA2B950AFE17F9B201B0D4BB603B782F077C0F5",
-                      "Bytes":  12
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\invoke-winws.ps1",
-                      "Hash":  "8E479DAD816AD278F56A405F335F2DDD6AEB4EF4A9C03B61D1C63ADEE9EC66E0",
-                      "Bytes":  430
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\ipset_filter.mode",
-                      "Hash":  "748A1AF9203CFE047EABFAFCD8597630EE439E5AD453E5E81322F07FE2EADA8A",
-                      "Bytes":  8
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\ipset-utils.ps1",
-                      "Hash":  "3D5126A011BE5FE133335D736AE37BB9B43E991BD150B911A7D4D61562638A16",
-                      "Bytes":  3326
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\manage-logs.ps1",
-                      "Hash":  "1F03B228E472A8B4D18405689D7B824887F66F81E0B5EE88CC885AC9B28DA649",
-                      "Bytes":  2737
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\manage-service.ps1",
-                      "Hash":  "450940AADC1904C4BBAE0FF26FCEECEC7EC94CA94AF66E28C820D9D722026346",
-                      "Bytes":  1333
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\manage-telegram.ps1",
-                      "Hash":  "F0F1517BD69113B1CFD0950C77824DCCA2FC3E99142E17C3C08737D48394E8A3",
-                      "Bytes":  3375
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\menu.ps1",
-                      "Hash":  "E1787707ABA302A2C9B49BE573E19A4E5C0A9162143A2F76C68465F88AC63790",
-                      "Bytes":  28077
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\menu-input.ps1",
-                      "Hash":  "02CD52EF4E9FFE033D6A02B46FCCCCC53D3F861B408FD50A095EC1EA1D205C1E",
-                      "Bytes":  3787
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\menu-settings.ps1",
-                      "Hash":  "AE903B924754151955A91F377008E185F98DEE32DAF48B2AA993867896AB3B1E",
-                      "Bytes":  2548
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\network-checks.ps1",
-                      "Hash":  "07C3DEA55969A8868B827987FA9A2F5642072B68967DD3048DBF731D818091F7",
-                      "Bytes":  4284
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\prepare-hosts.ps1",
-                      "Hash":  "15E1B1CF437F7815C448D042EC628218845835E51233F512273435321DEB0F9B",
-                      "Bytes":  4380
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\preset-catalog.ps1",
-                      "Hash":  "AD7043CD2272CC3F6BD761FDA25D18BDCC924AF932B097F043332285593603BB",
-                      "Bytes":  2769
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\release-info.ps1",
-                      "Hash":  "BE645AE6758D22C70B02FBE20173C4FA87A92D57E069DF2E0C9C023B4351C6D6",
-                      "Bytes":  2445
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\render-config.ps1",
-                      "Hash":  "2EF4E7D5C33E3CDBA9CE090F0091AE1CD048DCC5ED5C0E6F48933BBD62F4CD37",
-                      "Bytes":  14808
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\run-preset.bat",
-                      "Hash":  "65338804F47908B16FDAA4F46F80099300E93C547C6608F919B2BC36604BFB40",
-                      "Bytes":  399
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\run-preset.ps1",
-                      "Hash":  "3558617DDA22D20E8BE67E149455E3E2FA6FABA403693F2379A2A01572CEBA3F",
-                      "Bytes":  4504
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\service-control.ps1",
-                      "Hash":  "73AA33A745B35EF71803970A22774F075934370F42F1B572C548443B0E4C0102",
-                      "Bytes":  12026
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\session-log.ps1",
-                      "Hash":  "1B93C832065FBB6F61A85924623C09C31F6C9583D6BDABC2AB8B8D1C52523648",
-                      "Bytes":  37797
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\support-diagnostics.ps1",
-                      "Hash":  "BB4C5824EC8B25D2B793EA8FF63FAE0431D37BB608901BEB77118EA1BEC42346",
-                      "Bytes":  3414
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\support-diagnostics-core.ps1",
-                      "Hash":  "31095F05ABC8C7BD7BC8E09AB8F003C20D7363059875672A83715E1562986D76",
-                      "Bytes":  35524
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\targets.txt",
-                      "Hash":  "4C953196E2649478C267450FC80CEF121EF96BC50656EF75336B9589C0808CEA",
-                      "Bytes":  1246
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\telegram-control.ps1",
-                      "Hash":  "8AA88552381D42255D420EFEA2F0A031757ED328F0BCEE044AD60F88C49A15E6",
-                      "Bytes":  42562
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\test-presets.ps1",
-                      "Hash":  "C114E0D806A294AC58E7AFB0D77E08891F0D2FAE3E69374CEFD6E98008E56F3A",
-                      "Bytes":  17752
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\update-ipset.ps1",
-                      "Hash":  "A8EC380B5DED225C9DB1A938F43506E6DFBBED50E9A34442DF096FA726AAF397",
-                      "Bytes":  3949
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\update-release.ps1",
-                      "Hash":  "F1FB552D47AEA1B3B829DF99307D001DF3852DEBE03F5311A19A91646D534DB7",
-                      "Bytes":  7229
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\update-release-core.ps1",
-                      "Hash":  "1B8B4236472E6CD63C9A9627E84B2F5EABD419F70D8D0DA63B79816259459ED5",
-                      "Bytes":  14476
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\update-release-state.ps1",
-                      "Hash":  "9A8AA69438CF9CD0FC046CF9CDB707CFA1EA0CF3A26F45AD69A00CB5287E2F6D",
-                      "Bytes":  31962
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\validate.ps1",
-                      "Hash":  "8629CF93F571A52CCC178149C5C0D77AEF06EB111D14D3813F887C7F32D5194C",
-                      "Bytes":  55417
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\validate-runtime.ps1",
-                      "Hash":  "3615ABAF1178F40ADDF87792C1343646737A05E3ACE3ECF1C75EB21B87D13E19",
-                      "Bytes":  2690
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\validate-stability.ps1",
-                      "Hash":  "A4BB9579DD5ACED53F2C092E536CDCAE273879A48F114292EED7C9624338AC62",
-                      "Bytes":  21214
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\validate-support.ps1",
-                      "Hash":  "FF3CBC4AFD65EA9CF4AAF33557428FEB5CCCB8C2F9370CC20D7D6F4B82E02177",
-                      "Bytes":  21344
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\validate-telegram.ps1",
-                      "Hash":  "E5A0F1F1FB124DF449EEF3AC15FCB7AC18369469F56BB0AEF953CCA136C7A0A1",
-                      "Bytes":  33433
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\validate-wizard.ps1",
-                      "Hash":  "6652FE82C9BC49BFA749893BFBB6D39CDEC8AE78028BD296FBA6ED2E7A85B5BD",
-                      "Bytes":  5127
-                  },
-                  {
-                      "Path":  "Zapret2\\utils\\voice_filter.mode",
-                      "Hash":  "FBC0D0AAD3FCDB7E78421EF4BE0A710ED3211B7E0C45BEEF385F60B81D5B5579",
-                      "Bytes":  12
-                  }
-              ]
+  "Schema": 1,
+  "Product": "Zapret2AdaptiveSuite",
+  "Version": "3.1.0",
+  "BundleVersion": "0.4.6",
+  "CreatedUtc": "2027-01-01T15:45:48 UTC",
+  "Files": [
+    {
+      "Path": "Adaptive\\Controller.ps1",
+      "Hash": "B9B0B3C74380CA2A28D1D655F9CADECD76A4031CB53664E2B03CE5FF5B0F6C4F",
+      "Bytes": 17510
+    },
+    {
+      "Path": "Adaptive\\Engine.ps1",
+      "Hash": "9C669C46FC40C32B73B13BC1B0639E8CDB8B76D7794401CC07D93D5648952BE5",
+      "Bytes": 45531
+    },
+    {
+      "Path": "Install.ps1",
+      "Hash": "B23152CB3DFF4D5059A8A7A7D4749AA7694529AFE6C333B6A4DF4F120105F861",
+      "Bytes": 30000
+    },
+    {
+      "Path": "Launcher.exe",
+      "Hash": "228A1DA8CF97461C6FD84CDAEBE4DD75213904648309ACBE7D1CB69351C5B56E",
+      "Bytes": 395776
+    },
+    {
+      "Path": "README_RU.txt",
+      "Hash": "2969920532FBFB3395E1318749654461810164BF6A48A438F21134468E95DD61",
+      "Bytes": 2396
+    },
+    {
+      "Path": "Zapret2\\.service\\hosts",
+      "Hash": "759E0CFEDE3F4FD0DDC1A26EE40E457C10BBB2488F1E977B02E7F20EEB66BB7B",
+      "Bytes": 269
+    },
+    {
+      "Path": "Zapret2\\.service\\ipset-service.txt",
+      "Hash": "C39BF4E1B151C7D0D42FE7DAE4C09E01AC26806A1FF4060AE456C7FB22087651",
+      "Bytes": 572927
+    },
+    {
+      "Path": "Zapret2\\.service\\repository.txt",
+      "Hash": "ACFEF843C1F339F1F50944CEF169467F28DB29DD99FB14B46043CA7A18EC9B1A",
+      "Bytes": 29
+    },
+    {
+      "Path": "Zapret2\\.service\\version.txt",
+      "Hash": "8A29179F3D8432F59D39A091D09D9DCDC8F41FB1AEC6FAE0E2DC41565F52CE70",
+      "Bytes": 7
+    },
+    {
+      "Path": "Zapret2\\bin\\cygwin1.dll",
+      "Hash": "103104A52E5293CE418944725DF19E2BF81AD9269B9A120D71D39028E821499B",
+      "Bytes": 2954293
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\http_iana_org.bin",
+      "Hash": "3E4FB49B1323DDF2F8E691B1CBE804207B4E849711D76F79EBF2B54247A9285E",
+      "Bytes": 427
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_4pda_to.bin",
+      "Hash": "E065870CB0D13152E6132807BBF42218A9E7CD8D96F5602B61674CC540F3A56E",
+      "Bytes": 1250
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_5ka_ru.bin",
+      "Hash": "247DCD97F53BFAE5482E4B2B66ACDB01E48EE6C29C5CA526C9B241FA38C233B5",
+      "Bytes": 1250
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_dbankcloud_ru.bin",
+      "Hash": "F7A1C1CFFC8F65BD47412B7CA5588653D21EEC916BB79203C9914890A62874DF",
+      "Bytes": 1357
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_dbankcloud_ru_v2.bin",
+      "Hash": "E065870CB0D13152E6132807BBF42218A9E7CD8D96F5602B61674CC540F3A56E",
+      "Bytes": 1250
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_lemana_pro.bin",
+      "Hash": "C2FF932A40D69A61321C1FA091A6182E16A2FB85F36881B6864F864F07508848",
+      "Bytes": 1357
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_rutube_ru.bin",
+      "Hash": "74B1DFBDEC125263C9407436658B0A848B8F0A934B8063D11571A6A2146A4A7B",
+      "Bytes": 1357
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_steamcommunity_com.bin",
+      "Hash": "2FE18B3BD20807D36704D0B072092EE49AE84EDCA907A4420AB9A0F0F28FDDCF",
+      "Bytes": 1200
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_steamstatic_com.bin",
+      "Hash": "4F1468ADCC30AC7FFD9E04627C7289968F8C4AE476626D05F282DA8064FE64B4",
+      "Bytes": 1357
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_steam_chat_com.bin",
+      "Hash": "1DA1407166F5D2ADE80F1D3C86D828178E13F08050C40FDA2B0A4D276318642A",
+      "Bytes": 1357
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_tencent_com.bin",
+      "Hash": "D250051D6200946A7BA0629C59C5641432957FA3513081A6C3C5AAA91A62AC03",
+      "Bytes": 1231
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\quic_initial_www_google_com.bin",
+      "Hash": "F4589C57749F956BB30538197A521D7005F8B0A8723B4707E72405E51DDAC50A",
+      "Bytes": 1200
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\stun.bin",
+      "Hash": "9CD5469309780CA56C0BD97266524A48C7EE529D02C3179CFECB20B260A59641",
+      "Bytes": 100
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\stun2.bin",
+      "Hash": "B7C2497496039C541F7337AC8536813F0A1CF52363AB2FAA5213B7816D458813",
+      "Bytes": 120
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_4pda_to.bin",
+      "Hash": "EEFEAF09DDE8D69B1F176212541F63C68B314A33A335ECED99A8A29F17254DA8",
+      "Bytes": 284
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_5ka_ru.bin",
+      "Hash": "1E8871E272591C5A277D38A6166AF597C1FECB1CF58E85162E8F1968EC08D018",
+      "Bytes": 654
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_awswaf_com.bin",
+      "Hash": "6405E264EFF9F33632E727F6D696FF39503D3652F0F0BE00921F06F97720A5B0",
+      "Bytes": 1100
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_max_ru.bin",
+      "Hash": "4EE0870ABE0A0128600B0095189987BA1D210DAE8BF963BC725AFF49CF922624",
+      "Bytes": 664
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_sochi_park.bin",
+      "Hash": "AD552922ACFE029521DA884EA29F4BB28BB6BDCEE9B1A70B46ADBFD266C11D4D",
+      "Bytes": 244
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_steamstatic_com.bin",
+      "Hash": "3F8BA0B0DE17A3FEDA593EF2CD82A1B44CA566F96ACAA42F6FCCD69F2484ECEA",
+      "Bytes": 1100
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_steam_chat_com.bin",
+      "Hash": "388E9A09BB2758EBBCE34A0E27D8EFA41BBD59954C9C32D8FB74B4BCE2D99C67",
+      "Bytes": 1100
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_teamspeak_com.bin",
+      "Hash": "1336B7529C050A9C5A4728368430686311C448D4B3BA61BFC8D1E10A15DE438A",
+      "Bytes": 1100
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_www_google_com.bin",
+      "Hash": "936C2BEE4CFB80AA3C426B2DCBCC834B3FBCD1ADB17172959DC569C73A14275C",
+      "Bytes": 681
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\tls_clienthello_www_sferum_ru.bin",
+      "Hash": "E6DD8D724EECC6A7340BF64E2EBEC81C60BC4E078C6F702B4B6BA9BF184180AD",
+      "Bytes": 661
+    },
+    {
+      "Path": "Zapret2\\bin\\fake\\zero_512.bin",
+      "Hash": "076A27C79E5ACE2A3D47F9DD2E83E4FF6EA8872B3C2218F66C92B89B55F36560",
+      "Bytes": 512
+    },
+    {
+      "Path": "Zapret2\\bin\\killall.exe",
+      "Hash": "75904AE3703C65806523678866BE19A36BC91144BED81D0F14EA01980E1BE34B",
+      "Bytes": 23059
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\BUILD.json",
+      "Hash": "0B31A159CAD397EE430519C8FF54EE98FCDD16A4F05C3F30A4EA506E9C717EB2",
+      "Bytes": 321
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\DEPENDENCIES.txt",
+      "Hash": "783C342E6BA7EE71825C46E036C981F57D7663B2195DDF1EDD0703D57807BF01",
+      "Bytes": 401
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\altgraph\\LICENSE",
+      "Hash": "6C194D6DB0C64D45535D10C95142B9B0CDA7B7DCC7F1DDEE302B3D536F3DBE46",
+      "Bytes": 1002
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\anyio\\LICENSE",
+      "Hash": "5361AC9DC58F2EF5FD2E9B09C68297C17F04950909BBC8023BDB82EACF22C2B0",
+      "Bytes": 1081
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\certifi\\LICENSE",
+      "Hash": "E93716DA6B9C0D5A4A1DF60FE695B370F0695603D21F6F83F053E42CFC10CAF7",
+      "Bytes": 989
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\cffi\\LICENSE",
+      "Hash": "5BA24DDC57067F9249ADD644C3AFC41A5D6DC37E23433EF759D95DF370B0AF63",
+      "Bytes": 1123
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\cryptography\\LICENSE",
+      "Hash": "3E0C7C091A948B82533BA98FD7CBB40432D6F1A9ACBF85F5922D2F99A93AE6BB",
+      "Bytes": 197
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\cryptography\\LICENSE.APACHE",
+      "Hash": "AAC73B3148F6D1D7111DBCA32099F68D26C644C6813AE1E4F05F6579AA2663FE",
+      "Bytes": 11360
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\cryptography\\LICENSE.BSD",
+      "Hash": "602C4C7482DE6479DD2E9793CDA275E5E63D773DACD1ECA689232AB7008FB4FB",
+      "Bytes": 1532
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\h11\\LICENSE.txt",
+      "Hash": "37DB5BB85926DB28A427A25867F10B1232003AEA1BE69CCB851138ADB8E6F361",
+      "Bytes": 1124
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\h2\\LICENSE",
+      "Hash": "7A65A5AF0CBABF1C16251C7C6B2B7CB46D16A7222E79975B9B61FCD66A2E3F28",
+      "Bytes": 1102
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\hpack\\LICENSE",
+      "Hash": "763A9342A04DF62046C9DC748A5287934EB0A5331C6863B3CA0AEE20E18CB4ED",
+      "Bytes": 1080
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\httpcore\\LICENSE.md",
+      "Hash": "FDCB59154C74CBABA16A11242F7740BEA9F23D6FEB5547917D8C5F94A80392A5",
+      "Bytes": 1518
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\httpx\\LICENSE.md",
+      "Hash": "4EC59D544F12B5F539A3A716FD321AC58CCD8030B465221F2C880200CDF28D8D",
+      "Bytes": 1508
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\hyperframe\\LICENSE",
+      "Hash": "763A9342A04DF62046C9DC748A5287934EB0A5331C6863B3CA0AEE20E18CB4ED",
+      "Bytes": 1080
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\idna\\LICENSE.md",
+      "Hash": "1A9A4F0E3D479A27240DDD59A9137A66AB4A0F9DFDC8CA6188CC0BFD85187F04",
+      "Bytes": 1541
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\packaging\\LICENSE",
+      "Hash": "CAD1EF5BD340D73E074BA614D26F7DEACA5C7940C3D8C34852E65C4909686C48",
+      "Bytes": 197
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\packaging\\LICENSE.APACHE",
+      "Hash": "0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594",
+      "Bytes": 10174
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\packaging\\LICENSE.BSD",
+      "Hash": "B70E7E9B742F1CC6F948B34C16AA39FFECE94196364BC88FF0D2180F0028FAC5",
+      "Bytes": 1344
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\pefile\\LICENSE",
+      "Hash": "B44409C067C6DA52BFB54BB6624FB11A7B52157C3A13AE1400232F8196E86AD3",
+      "Bytes": 1083
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\pycparser\\LICENSE",
+      "Hash": "0A9E78156AE8B96CAF1B4F11AC2DF424B83DE29736F9E757630548A6272FDF90",
+      "Bytes": 1543
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\pyinstaller-hooks-contrib\\LICENSE",
+      "Hash": "91D0BAAFF00773038E72C0A1FC9D5D2D38706B7A2B9C04F34296608F931B9CD0",
+      "Bytes": 27666
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\pyinstaller\\COPYING.txt",
+      "Hash": "DCF75FDB959DB1E3B41C0F8505069D2ECE781B5EC6B3D0A4D30975CFC6580245",
+      "Bytes": 32138
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\Python.txt",
+      "Hash": "E502C6B880FF58D614901495A9009C136539CD0B1E2A2ABB8FC00B934C203419",
+      "Bytes": 36874
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\pywin32-ctypes\\LICENSE.txt",
+      "Hash": "DFA83B3E2709ADFCDB838D9AD55823CA674ABB780E60563D9DD9544CCBF785E9",
+      "Bytes": 1644
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\setuptools\\LICENSE",
+      "Hash": "5A57CB4DB85E2A2DD88C290628908ADD57E3451449E0A9A71FDFB38776FD759D",
+      "Bytes": 1076
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\setuptools\\LICENSE.APACHE",
+      "Hash": "0D542E0C8804E39AA7F37EB00DA5A762149DC682D7829451287E11B938E94594",
+      "Bytes": 10174
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\setuptools\\LICENSE.BSD",
+      "Hash": "B70E7E9B742F1CC6F948B34C16AA39FFECE94196364BC88FF0D2180F0028FAC5",
+      "Bytes": 1344
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\setuptools\\LICENSE.txt",
+      "Hash": "30C23618679108F3E8EA1D2A658C7CA417BDFC891C98EF1A89FA4FF0C9828654",
+      "Bytes": 1107
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\tg-ws-proxy.txt",
+      "Hash": "2A98256DF06052C3B132CF522E356DA90ADE2F749B6F7435F7CDAFD1D9123FA2",
+      "Bytes": 1065
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\licenses\\typing_extensions\\LICENSE",
+      "Hash": "3B2F81FE21D181C499C59A256C8E1968455D6689D269AA85373BFB6AF41DA3BF",
+      "Bytes": 13936
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\SHA256SUMS.txt",
+      "Hash": "8F2FC6D023CB24BC408AF6D9AD522BC1328ADF4A561146F9842B0E156CD67442",
+      "Bytes": 3027
+    },
+    {
+      "Path": "Zapret2\\bin\\telegram\\zapret-telegram.exe",
+      "Hash": "D612DFA3A5604D7102C97D7E6EE33604F929D21E4BC7524150D62A1A97968308",
+      "Bytes": 14773048
+    },
+    {
+      "Path": "Zapret2\\bin\\WinDivert.dll",
+      "Hash": "16ABD6A029E65557C6A309BEA7B13BF81FFF4E193567582E1CDDBF6719F323E0",
+      "Bytes": 47616
+    },
+    {
+      "Path": "Zapret2\\bin\\windivert.filter\\windivert_part.discord_media.txt",
+      "Hash": "EA0253E1AD6C435862F48B422FD2196C97E32570226AAE0DDD4FBE79AA56BA52",
+      "Bytes": 600
+    },
+    {
+      "Path": "Zapret2\\bin\\windivert.filter\\windivert_part.quic_initial_ietf.txt",
+      "Hash": "BAC79F529B582AC15142D9593358B4D5317CFB630AD55DE982A47C2FD340BD53",
+      "Bytes": 160
+    },
+    {
+      "Path": "Zapret2\\bin\\windivert.filter\\windivert_part.stun.txt",
+      "Hash": "3354EE5DB83B9BFD211596977DD5FCA371827A3641707B7D6752AB65B4B6A445",
+      "Bytes": 98
+    },
+    {
+      "Path": "Zapret2\\bin\\windivert.filter\\windivert_part.wireguard.txt",
+      "Hash": "C979C8A6C1D8C4586869F8FCEFC9E3971CE98780BF03724FBFBCC6AF828F2822",
+      "Bytes": 169
+    },
+    {
+      "Path": "Zapret2\\bin\\WinDivert64.sys",
+      "Hash": "8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2",
+      "Bytes": 94144
+    },
+    {
+      "Path": "Zapret2\\bin\\winws2.exe",
+      "Hash": "EB9807972C15F05A00416B0549D766A71C9186F8101D406E3CC6C16278164D9E",
+      "Bytes": 656384
+    },
+    {
+      "Path": "Zapret2\\bin\\zapret-native.dll",
+      "Hash": "9B08B121EB7EBC6C7C4A3FBB31A5D5C26767787EF7C38FB48D97BCCEA48D00BE",
+      "Bytes": 4096
+    },
+    {
+      "Path": "Zapret2\\docs\\ADVANCED.md",
+      "Hash": "865126093AAE070F651570504D3BE58A1195BEF4216926685187E5E7550A806C",
+      "Bytes": 42015
+    },
+    {
+      "Path": "Zapret2\\docs\\COMPATIBILITY.md",
+      "Hash": "E416CDB1A5604191A4AE99E9E81CF210506C43BD5E17C9558C9ECF34F13194C4",
+      "Bytes": 491
+    },
+    {
+      "Path": "Zapret2\\docs\\CUSTOM-PARAMETERS.md",
+      "Hash": "24EEBED5FF702A4934EB3864790641486FA10BC1DA122FC674DAF082648FDB5D",
+      "Bytes": 7948
+    },
+    {
+      "Path": "Zapret2\\docs\\MAINTAINING.md",
+      "Hash": "93D137B69A6D7951136123F586817E356DC95BDEB3F5DB9FC591641776DECDFC",
+      "Bytes": 19225
+    },
+    {
+      "Path": "Zapret2\\docs\\MANUAL_TEST.md",
+      "Hash": "F5007E63D76A10A440A6D9EA31100CC2B47F3027A12A49D82926A36E5B732097",
+      "Bytes": 5546
+    },
+    {
+      "Path": "Zapret2\\docs\\PERFORMANCE.md",
+      "Hash": "5984334E5BE210921C44533EEED7F2264E95C48C048EADBC428F0E6D85CCEA82",
+      "Bytes": 12967
+    },
+    {
+      "Path": "Zapret2\\docs\\STABILITY.md",
+      "Hash": "8852DDCC9E56FC3A071E7A9FE069749E3007C7C66D80CF79F67B3978CC8E7E5D",
+      "Bytes": 3201
+    },
+    {
+      "Path": "Zapret2\\docs\\SUPPORT.md",
+      "Hash": "AB23A7D5527F231A6070F9388FBD4A6DBA8736988EA3F7BAD44A6F6AB49C2D85",
+      "Bytes": 15977
+    },
+    {
+      "Path": "Zapret2\\docs\\TELEGRAM.md",
+      "Hash": "8FFE90AA69485BE97B004775613BE11ECA5D2B8574761139AF4A0A9A375F4151",
+      "Bytes": 11821
+    },
+    {
+      "Path": "Zapret2\\docs\\third_party\\tg-ws-proxy\\LICENSE",
+      "Hash": "2A98256DF06052C3B132CF522E356DA90ADE2F749B6F7435F7CDAFD1D9123FA2",
+      "Bytes": 1065
+    },
+    {
+      "Path": "Zapret2\\docs\\third_party\\tg-ws-proxy\\SOURCE.json",
+      "Hash": "0E2529662ED06934C3021A828B4A4E39A495FC25CD69959F8D5056C861C88579",
+      "Bytes": 1867
+    },
+    {
+      "Path": "Zapret2\\docs\\UPDATING.md",
+      "Hash": "39BCA0E93578E256ABEAE57C97635976601C61EE8BF561590AF92595742D68F6",
+      "Bytes": 8775
+    },
+    {
+      "Path": "Zapret2\\ENGINE_VERSION",
+      "Hash": "88F3FFBF20D91B6D421543AF782F27CE049A15221E1EDF8EC6BCF1D57733D869",
+      "Bytes": 812
+    },
+    {
+      "Path": "Zapret2\\LICENSE.txt",
+      "Hash": "868979CE2EE750EF5C24C60E62820B15A7EF5CFE3C0511747189D3BE08544138",
+      "Bytes": 1104
+    },
+    {
+      "Path": "Zapret2\\lists\\ipset-all.txt",
+      "Hash": "C39BF4E1B151C7D0D42FE7DAE4C09E01AC26806A1FF4060AE456C7FB22087651",
+      "Bytes": 572927
+    },
+    {
+      "Path": "Zapret2\\lists\\ipset-exclude-user.txt",
+      "Hash": "62949FE6FE7456274133700292263E6692B796901ECABE85E53E288F45621BC4",
+      "Bytes": 68
+    },
+    {
+      "Path": "Zapret2\\lists\\ipset-exclude.txt",
+      "Hash": "96C03954012765CE4AB03B9C30F29AB1CA1B698C6752224D03828E6D182EB0FC",
+      "Bytes": 135
+    },
+    {
+      "Path": "Zapret2\\lists\\ipset-none.txt",
+      "Hash": "A42B74BF1BC9E8EC5E3DB2E13CA8BB203B9C4A7372126D5923840094D2556864",
+      "Bytes": 67
+    },
+    {
+      "Path": "Zapret2\\lists\\list-discord-web.txt",
+      "Hash": "DDDFFD0446F5E93FDA17EAFFF03F266227AA5B64D7385B875F690F0A61B000B0",
+      "Bytes": 122
+    },
+    {
+      "Path": "Zapret2\\lists\\list-exclude-user.txt",
+      "Hash": "3DB3AC35F90AE0F430FB1B152773FCA23BBBB81B48A763A6990F6D9B335581DD",
+      "Bytes": 78
+    },
+    {
+      "Path": "Zapret2\\lists\\list-exclude.txt",
+      "Hash": "F81158A624783FD4E293E47E8B7E476E2C84128D9CA6ED7EB6A5E78E259BF63B",
+      "Bytes": 1753
+    },
+    {
+      "Path": "Zapret2\\lists\\list-general-user.txt",
+      "Hash": "F1360F28B3F4E9DCB30F0A3459A8A368D9C7C266AE3A3831CC692F414C27D2AC",
+      "Bytes": 106
+    },
+    {
+      "Path": "Zapret2\\lists\\list-general.txt",
+      "Hash": "64378CA4FAC5D63E85671D70305CB1C2CEC9927140009DA3E5E039E47A3ED238",
+      "Bytes": 1079
+    },
+    {
+      "Path": "Zapret2\\lists\\list-google.txt",
+      "Hash": "1854B1CFE092BFFB625DCC2300AB185A1D2C34012061B62AAB949D28EB51AB03",
+      "Bytes": 453
+    },
+    {
+      "Path": "Zapret2\\lua\\zapret-antidpi.lua",
+      "Hash": "31C9DD75B0BD55E98E5306293F2BE81E9D2ECADCBBF9157394FF37DCFF7DC85A",
+      "Bytes": 51782
+    },
+    {
+      "Path": "Zapret2\\lua\\zapret-auto.lua",
+      "Hash": "C2028F544134B0DEC33F054AC54FE4F2315D969BA034601456F72017FD5F8528",
+      "Bytes": 20988
+    },
+    {
+      "Path": "Zapret2\\lua\\zapret-lib.lua",
+      "Hash": "B67A470F23B00A8D6E732C4E5135A39B224511E0B71809D5F4616ADF62674980",
+      "Bytes": 92970
+    },
+    {
+      "Path": "Zapret2\\lua\\zapret-next.lua",
+      "Hash": "0900D7C5830CF05534E055602102358F2AD6A5CE46D940F220517A58F94F267B",
+      "Bytes": 2120
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT.txt.in",
+      "Hash": "DB7AF41CCF6B0E5D7FB46F68E1D2F2596BD5D5EF1558712625E21FDBF82ACA24",
+      "Bytes": 2557
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT10.txt.in",
+      "Hash": "A3F5FD14F5CF0390FE73598C4E5436D98249DC6DA1912514EF724FF5A48B390F",
+      "Bytes": 1993
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT11.txt.in",
+      "Hash": "6AE946F4B8E745A3CD1F603BB5C236859FB1516A89334D67944CBFBA2A1952CE",
+      "Bytes": 2880
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT12.txt.in",
+      "Hash": "B98FFD2254469F51FA2A6ADA4116669F79EB5FFB321DD679CC58EBBC49BDDAD8",
+      "Bytes": 2809
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT13.txt.in",
+      "Hash": "EFB17801796EAB9238EF2C2D8B80EF0E7ED5E8E4FF3AB011EC417835DB61061C",
+      "Bytes": 2598
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT2.txt.in",
+      "Hash": "6DD36F58D8BB89A10F34F86092751D9276B12CC474F7A5C55A115C204660B002",
+      "Bytes": 1452
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT3.txt.in",
+      "Hash": "14F19B6376133A2A70C61E017D879986629F8A74C33E02A531C2C6B6D62C0722",
+      "Bytes": 2523
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT4.txt.in",
+      "Hash": "E70AA133D6EA6C632AC03EE4278AF0D174A4903BA93B5070E3666478FB1E6322",
+      "Bytes": 2384
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT5.txt.in",
+      "Hash": "3D55B3A87C16FBC70938575BF64D750D9B9161CCADFD3BE08B4E9A76F22DF812",
+      "Bytes": 2077
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT6.txt.in",
+      "Hash": "AD31229E55A6B958E54C981AAC90DA6965DAD3EAC4F5170B9CDA270E024542ED",
+      "Bytes": 1452
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT7.txt.in",
+      "Hash": "3FAEB86D848C23856BFFEFB21804A4D3B7054A76274C4E389848FB5EDC1ECFE4",
+      "Bytes": 1291
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT8.txt.in",
+      "Hash": "479408257B1122036B25A5CEC6920AA204306DC1CCB6221303329FC6D4E414F2",
+      "Bytes": 1710
+    },
+    {
+      "Path": "Zapret2\\presets\\ALT9.txt.in",
+      "Hash": "767D37F3688E53A359F548B4A243F6F64AD664C0D204DB736A86C4F3AD810E13",
+      "Bytes": 1464
+    },
+    {
+      "Path": "Zapret2\\presets\\EXP.txt.in",
+      "Hash": "E7313A6750A1C6E9B135BCC77769895B3081BFC7973A0939633D8F2D9DF24FB9",
+      "Bytes": 3365
+    },
+    {
+      "Path": "Zapret2\\presets\\FAKE TLS AUTO ALT.txt.in",
+      "Hash": "AA8A279FB10C071C49177EECE10AEA38A9BACA7A4935056DA16BD7F7976B9163",
+      "Bytes": 2713
+    },
+    {
+      "Path": "Zapret2\\presets\\FAKE TLS AUTO ALT2.txt.in",
+      "Hash": "81927A75B57F6DD0399CB7F752E4C94B6A9582CA97C18561A7A36D838BA0B0FA",
+      "Bytes": 2677
+    },
+    {
+      "Path": "Zapret2\\presets\\FAKE TLS AUTO ALT3.txt.in",
+      "Hash": "FB206ECDADE71B0D0F108D72406555B9B580E885019DECC4C7091B63B4B198F3",
+      "Bytes": 2524
+    },
+    {
+      "Path": "Zapret2\\presets\\FAKE TLS AUTO.txt.in",
+      "Hash": "2F8D4353EBB0805EB079568CEFABCEBAA26A3BCDFF252E8F4A3BDBB06D0F02C4",
+      "Bytes": 3586
+    },
+    {
+      "Path": "Zapret2\\presets\\general.txt.in",
+      "Hash": "E36DD7E0B86BCF99C57BC3CE73F72ECC488E40FB764D5D7A1D65BED072F04278",
+      "Bytes": 1673
+    },
+    {
+      "Path": "Zapret2\\presets\\NEXT BALANCED.txt.in",
+      "Hash": "AE5F1965D29A3038A42EE977F5FBB2BF439F5CE838F7C6E93B8D1E5211E1C6D1",
+      "Bytes": 1199
+    },
+    {
+      "Path": "Zapret2\\presets\\NEXT SAFE.txt.in",
+      "Hash": "61EEB187C4FF3C7CE2A80937B55EECB80D6AD7F4F7CA517DF26F63E6BF6DA67C",
+      "Bytes": 1181
+    },
+    {
+      "Path": "Zapret2\\presets\\SIMPLE FAKE ALT.txt.in",
+      "Hash": "EF811B95CAECA6B5EFDA3C5F76F9E562164B9854D2A983665EC95C7AC17DC952",
+      "Bytes": 1999
+    },
+    {
+      "Path": "Zapret2\\presets\\SIMPLE FAKE ALT2.txt.in",
+      "Hash": "12532BFDDD2912780AB892CA0FFF7344AF9F949672A7AF25677428EFDA5229BA",
+      "Bytes": 1977
+    },
+    {
+      "Path": "Zapret2\\presets\\SIMPLE FAKE.txt.in",
+      "Hash": "854A1818847C7DD1F4E711E10F82824800497B8B608F2955B61C426853748160",
+      "Bytes": 1687
+    },
+    {
+      "Path": "Zapret2\\presets\\_base.txt.in",
+      "Hash": "84B845BA7A2B479027BB788F5012E516AC6D929D6F6B3574E9FE975866EA4C1B",
+      "Bytes": 1242
+    },
+    {
+      "Path": "Zapret2\\presets\\_profiles.txt.in",
+      "Hash": "EBBD25FFE50392914B9E6D53D21D6D79090E46BFC2CF13153751528543850B94",
+      "Bytes": 2443
+    },
+    {
+      "Path": "Zapret2\\README.md",
+      "Hash": "6FC46A94941DC648C9C59F0D323DFC65CA13BB4FAEE428CBDA1629A0BC26DD5C",
+      "Bytes": 14486
+    },
+    {
+      "Path": "Zapret2\\SECURITY.md",
+      "Hash": "F4C28E0A8F72E150984A591EB79984F4AF3BA3B175FE5FEDFCE8A3EA6616A7BB",
+      "Bytes": 5144
+    },
+    {
+      "Path": "Zapret2\\service.bat",
+      "Hash": "DF85A5E7B2720FEB1BE48CD4859B8E91EC4D94EF85A8521E87C803FA4770EBD3",
+      "Bytes": 758
+    },
+    {
+      "Path": "Zapret2\\SHA256SUMS.txt",
+      "Hash": "92D1B5F4F038176EF9080EB3C16F6277B0CC906B76B503F4D51D86EC91B4E7B8",
+      "Bytes": 7471
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT).bat",
+      "Hash": "FE5B5E8B9CCE9BFACCEECFE4958A7DA356F46125159BF6735FB218A576ABDBEC",
+      "Bytes": 54
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT10).bat",
+      "Hash": "1277851B3E2A20CB8FD7B6FF9784EF2A406E99E4FA73E34213A8860ACD4C57CD",
+      "Bytes": 56
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT11).bat",
+      "Hash": "10F6E4D57951E8864A8C69A12673B955BD1B148C34467FAA7C022C368653B2BA",
+      "Bytes": 56
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT12).bat",
+      "Hash": "8E98515E335D4033B88AC01BA69C6FFAC1B4BAA065E63F962EBFE560E223A3AC",
+      "Bytes": 56
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT13).bat",
+      "Hash": "9A7C199D31126CEC3F37F537CD42270133D3B9A3761341E7C0A53CBF8EF47CBA",
+      "Bytes": 56
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT2).bat",
+      "Hash": "C3722473AF1FE25F929BF5F4369348F76F206D4E9A8D7A8E9100A91794D8858E",
+      "Bytes": 55
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT3).bat",
+      "Hash": "4ACD055DF399ED341883A68F1B6FDA4287836F7F586D870DBA409320FDF4711F",
+      "Bytes": 55
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT4).bat",
+      "Hash": "10BDDA429D27F018C43B75A94B716468FCA0D2AE7EE21FFB6B71B3DB7C9BE79A",
+      "Bytes": 55
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT5).bat",
+      "Hash": "283F1671BCC0E18836DC203EB13A7D0D4B027E64BEA313724811F9FCF090978A",
+      "Bytes": 55
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT6).bat",
+      "Hash": "1E24BA958719DA9CC2A88BBC081D800BCEF41CA17DB448ADFE7789E787B994FC",
+      "Bytes": 55
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT7).bat",
+      "Hash": "179A1AB47F7432C0E80A1C7B741660CCD0C57176904A9BBF47DF7FDB4BF53102",
+      "Bytes": 55
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT8).bat",
+      "Hash": "F9E423E22CDC15821E8A3E1F801444BDC5CB12CC90A9B9ED8D644FA89873640F",
+      "Bytes": 55
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (ALT9).bat",
+      "Hash": "2734EA036275FE7632698DF2B81FCCFB00028D70AF59FD1A2EDF7985E753095E",
+      "Bytes": 55
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (EXP).bat",
+      "Hash": "D3382AC7E35D1428CB14C9732762085FBD4DE76D033191CCFCC4D295F6694B4F",
+      "Bytes": 54
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (FAKE TLS AUTO ALT).bat",
+      "Hash": "09FADCF3A8FEC00DD763F3FB47699FF03B5258CA861887D0240079C409C44037",
+      "Bytes": 68
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (FAKE TLS AUTO ALT2).bat",
+      "Hash": "96F5891719A2CC9E155401D659759EFC72787E0B0A78FD647055FAD1DD92309F",
+      "Bytes": 69
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (FAKE TLS AUTO ALT3).bat",
+      "Hash": "9A76F6FF10A3C3DC323B7BE0A1D92B2D7AD9DA91B6236046152E395010701E4D",
+      "Bytes": 69
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (FAKE TLS AUTO).bat",
+      "Hash": "FE03CF2BACCBB470767F8F529FA53F49C43045220E0824A9A21FC25C7477FCAF",
+      "Bytes": 64
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (NEXT BALANCED).bat",
+      "Hash": "FE705E8EB36868E6F183FE97B32BD8E475A3D778240A6BD840EDAC2BA7CE5EDD",
+      "Bytes": 64
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (NEXT SAFE).bat",
+      "Hash": "A348B4E9D67714E5B1A7078D602D3021C36FF3FEAB319E89C7D4DFEA16151CB0",
+      "Bytes": 60
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (SIMPLE FAKE ALT).bat",
+      "Hash": "81FF52CAF1B267A8A3C2E3E9DC82AABDA0E1DE6E281D223A8E6F77F1F52379D3",
+      "Bytes": 66
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (SIMPLE FAKE ALT2).bat",
+      "Hash": "D5C91D90EBECBC7AC2E1DD073BCDC4BDF6578B9EBAACE928EE53A1DC12BCC7DB",
+      "Bytes": 67
+    },
+    {
+      "Path": "Zapret2\\strategies\\general (SIMPLE FAKE).bat",
+      "Hash": "E8CA6DE49B2B1B7DFD1ABB8206123198B8383ADE710FC5D7006E0A307F99D460",
+      "Bytes": 62
+    },
+    {
+      "Path": "Zapret2\\strategies\\general.bat",
+      "Hash": "DF86F64796B7EA6A595052B9384918CC31FF61FD6A7498671D1ED2BB2059310D",
+      "Bytes": 58
+    },
+    {
+      "Path": "Zapret2\\THIRD_PARTY_NOTICES.md",
+      "Hash": "66A2D16B41F4E977C086DB1425DB294BD63099B32C50188B7F5D9C72B0DFC3C9",
+      "Bytes": 6992
+    },
+    {
+      "Path": "Zapret2\\utils\\bundle-operation.ps1",
+      "Hash": "F1AAA5F7AB0C57BF7B8D880B8CA9522668E137B7E8DAABB950D5A4925647CC89",
+      "Bytes": 1103
+    },
+    {
+      "Path": "Zapret2\\utils\\clear-discord-cache.ps1",
+      "Hash": "C4909C1D6E768EBB0EFA853CDD5E14F0D6CD2388C3AFE16889D589649D6EC0C8",
+      "Bytes": 4273
+    },
+    {
+      "Path": "Zapret2\\utils\\compatibility wizard.bat",
+      "Hash": "FA5212D1168B247ADAA1793EC15F0AB213C44A72EB9C3EF1C64A096746B9B569",
+      "Bytes": 703
+    },
+    {
+      "Path": "Zapret2\\utils\\compatibility-targets.json",
+      "Hash": "AAC0F9577AEBE85DEDF506665A06A73EC2EEE15E07D51594F176F1D6DFF83123",
+      "Bytes": 1067
+    },
+    {
+      "Path": "Zapret2\\utils\\compatibility-wizard-core.ps1",
+      "Hash": "01E1A92A37277431465D6EB6557F077C96EA29B71060679792DC3D2714C6AAEF",
+      "Bytes": 13473
+    },
+    {
+      "Path": "Zapret2\\utils\\compatibility-wizard-main.ps1",
+      "Hash": "B793FA2AF00761ECA9072C976929A443D696CAED9E478B7FC92AA36B3E4D64A6",
+      "Bytes": 28435
+    },
+    {
+      "Path": "Zapret2\\utils\\compatibility-wizard-network.ps1",
+      "Hash": "0DB2C01D4C61C5CF64A33A21D7E152A5107F30E55AB556A129DB426440ACA5BA",
+      "Bytes": 20250
+    },
+    {
+      "Path": "Zapret2\\utils\\compatibility-wizard-preflight.ps1",
+      "Hash": "466627C2C88893B6A143C3B0630475EBE2766F01C2E2CCEA01F16EF009B03D8E",
+      "Bytes": 18181
+    },
+    {
+      "Path": "Zapret2\\utils\\compatibility-wizard-simulation.ps1",
+      "Hash": "844B636AB2B7B04313851717F8334CD5678B5674CE5DBC0EB450A602F0E165BD",
+      "Bytes": 8623
+    },
+    {
+      "Path": "Zapret2\\utils\\compatibility-wizard.ps1",
+      "Hash": "C6FAF9C21C80E15F58933EDDAA0BA8B15C73963D66C749D0862713470AE2137D",
+      "Bytes": 1817
+    },
+    {
+      "Path": "Zapret2\\utils\\config-settings.ps1",
+      "Hash": "5ABE071F6417AC44502981270318DDC8881DF63CF297DA8F188109380B3E78C3",
+      "Bytes": 4868
+    },
+    {
+      "Path": "Zapret2\\utils\\diagnose discord voice.bat",
+      "Hash": "EFC61B0BE669D082A48B1641381551D2B33071208A91148E745EFE21D18A0DB8",
+      "Bytes": 567
+    },
+    {
+      "Path": "Zapret2\\utils\\discord-voice-diagnostic.ps1",
+      "Hash": "92BA7AC415A2F7E5C6905F4E699CE3E6ABAC5695AB187B69D86702600C89B060",
+      "Bytes": 20379
+    },
+    {
+      "Path": "Zapret2\\utils\\discord_fake.mode",
+      "Hash": "F7F231AAAB93648326BF4C46F5C1944485D5FBEE77603104E881A7CC4E58D4A5",
+      "Bytes": 9
+    },
+    {
+      "Path": "Zapret2\\utils\\dns-native.cs",
+      "Hash": "852613CF7862489FA93D33CA819B08431AD25FE41BFC478A43628C79453A32A4",
+      "Bytes": 7114
+    },
+    {
+      "Path": "Zapret2\\utils\\dns-settings.ps1",
+      "Hash": "602C143C2F7C7908F7EBB4CECA8917B1D320F01B7B87D852CCB5ED9552303EE6",
+      "Bytes": 25417
+    },
+    {
+      "Path": "Zapret2\\utils\\engine-control.ps1",
+      "Hash": "367ECBF6AA8D2BC76BC1BE674EEA809E8B8E0EB1E7537C3B5BD910BE8F621C73",
+      "Bytes": 9084
+    },
+    {
+      "Path": "Zapret2\\utils\\ensure-user-lists.ps1",
+      "Hash": "1726FA9FA3909E74FB7298925D407F2AF688D73FB6E138AB5B75F139A3242443",
+      "Bytes": 1359
+    },
+    {
+      "Path": "Zapret2\\utils\\environment-diagnostics.ps1",
+      "Hash": "7BF4ED8460B08FBA9D7EC37B3D2F24E7CC6A798774BD2941C2D7FD26FAD25666",
+      "Bytes": 3713
+    },
+    {
+      "Path": "Zapret2\\utils\\game_fake.mode",
+      "Hash": "F7F231AAAB93648326BF4C46F5C1944485D5FBEE77603104E881A7CC4E58D4A5",
+      "Bytes": 9
+    },
+    {
+      "Path": "Zapret2\\utils\\game_filter.mode",
+      "Hash": "C281DFD877988953376B6040E2613FCF403E301F3B3203B841564AFDAE33AD33",
+      "Bytes": 5
+    },
+    {
+      "Path": "Zapret2\\utils\\game_tcp.ports",
+      "Hash": "B785D818AD72A470A8735C35DAA2B950AFE17F9B201B0D4BB603B782F077C0F5",
+      "Bytes": 12
+    },
+    {
+      "Path": "Zapret2\\utils\\game_udp.ports",
+      "Hash": "B785D818AD72A470A8735C35DAA2B950AFE17F9B201B0D4BB603B782F077C0F5",
+      "Bytes": 12
+    },
+    {
+      "Path": "Zapret2\\utils\\invoke-winws.ps1",
+      "Hash": "8E479DAD816AD278F56A405F335F2DDD6AEB4EF4A9C03B61D1C63ADEE9EC66E0",
+      "Bytes": 430
+    },
+    {
+      "Path": "Zapret2\\utils\\ipset-utils.ps1",
+      "Hash": "3D5126A011BE5FE133335D736AE37BB9B43E991BD150B911A7D4D61562638A16",
+      "Bytes": 3326
+    },
+    {
+      "Path": "Zapret2\\utils\\ipset_filter.mode",
+      "Hash": "748A1AF9203CFE047EABFAFCD8597630EE439E5AD453E5E81322F07FE2EADA8A",
+      "Bytes": 8
+    },
+    {
+      "Path": "Zapret2\\utils\\manage-logs.ps1",
+      "Hash": "1F03B228E472A8B4D18405689D7B824887F66F81E0B5EE88CC885AC9B28DA649",
+      "Bytes": 2737
+    },
+    {
+      "Path": "Zapret2\\utils\\manage-service.ps1",
+      "Hash": "450940AADC1904C4BBAE0FF26FCEECEC7EC94CA94AF66E28C820D9D722026346",
+      "Bytes": 1333
+    },
+    {
+      "Path": "Zapret2\\utils\\manage-telegram.ps1",
+      "Hash": "F0F1517BD69113B1CFD0950C77824DCCA2FC3E99142E17C3C08737D48394E8A3",
+      "Bytes": 3375
+    },
+    {
+      "Path": "Zapret2\\utils\\menu-input.ps1",
+      "Hash": "02CD52EF4E9FFE033D6A02B46FCCCCC53D3F861B408FD50A095EC1EA1D205C1E",
+      "Bytes": 3787
+    },
+    {
+      "Path": "Zapret2\\utils\\menu-settings.ps1",
+      "Hash": "AE903B924754151955A91F377008E185F98DEE32DAF48B2AA993867896AB3B1E",
+      "Bytes": 2548
+    },
+    {
+      "Path": "Zapret2\\utils\\menu.ps1",
+      "Hash": "01FEC4C615A49FB97645BDDCC2116DADBD6C79682DFD5605B987D2FB5F36BA70",
+      "Bytes": 28749
+    },
+    {
+      "Path": "Zapret2\\utils\\network-checks.ps1",
+      "Hash": "07C3DEA55969A8868B827987FA9A2F5642072B68967DD3048DBF731D818091F7",
+      "Bytes": 4284
+    },
+    {
+      "Path": "Zapret2\\utils\\prepare-hosts.ps1",
+      "Hash": "15E1B1CF437F7815C448D042EC628218845835E51233F512273435321DEB0F9B",
+      "Bytes": 4380
+    },
+    {
+      "Path": "Zapret2\\utils\\preset-catalog.ps1",
+      "Hash": "AD7043CD2272CC3F6BD761FDA25D18BDCC924AF932B097F043332285593603BB",
+      "Bytes": 2769
+    },
+    {
+      "Path": "Zapret2\\utils\\release-info.ps1",
+      "Hash": "BE645AE6758D22C70B02FBE20173C4FA87A92D57E069DF2E0C9C023B4351C6D6",
+      "Bytes": 2445
+    },
+    {
+      "Path": "Zapret2\\utils\\render-config.ps1",
+      "Hash": "2EF4E7D5C33E3CDBA9CE090F0091AE1CD048DCC5ED5C0E6F48933BBD62F4CD37",
+      "Bytes": 14808
+    },
+    {
+      "Path": "Zapret2\\utils\\run-preset.bat",
+      "Hash": "65338804F47908B16FDAA4F46F80099300E93C547C6608F919B2BC36604BFB40",
+      "Bytes": 399
+    },
+    {
+      "Path": "Zapret2\\utils\\run-preset.ps1",
+      "Hash": "3558617DDA22D20E8BE67E149455E3E2FA6FABA403693F2379A2A01572CEBA3F",
+      "Bytes": 4504
+    },
+    {
+      "Path": "Zapret2\\utils\\service-control.ps1",
+      "Hash": "73AA33A745B35EF71803970A22774F075934370F42F1B572C548443B0E4C0102",
+      "Bytes": 12026
+    },
+    {
+      "Path": "Zapret2\\utils\\session-log.ps1",
+      "Hash": "1B93C832065FBB6F61A85924623C09C31F6C9583D6BDABC2AB8B8D1C52523648",
+      "Bytes": 37797
+    },
+    {
+      "Path": "Zapret2\\utils\\support-diagnostics-core.ps1",
+      "Hash": "31095F05ABC8C7BD7BC8E09AB8F003C20D7363059875672A83715E1562986D76",
+      "Bytes": 35524
+    },
+    {
+      "Path": "Zapret2\\utils\\support-diagnostics.ps1",
+      "Hash": "BB4C5824EC8B25D2B793EA8FF63FAE0431D37BB608901BEB77118EA1BEC42346",
+      "Bytes": 3414
+    },
+    {
+      "Path": "Zapret2\\utils\\targets.txt",
+      "Hash": "4C953196E2649478C267450FC80CEF121EF96BC50656EF75336B9589C0808CEA",
+      "Bytes": 1246
+    },
+    {
+      "Path": "Zapret2\\utils\\telegram-control.ps1",
+      "Hash": "8AA88552381D42255D420EFEA2F0A031757ED328F0BCEE044AD60F88C49A15E6",
+      "Bytes": 42562
+    },
+    {
+      "Path": "Zapret2\\utils\\test-presets.ps1",
+      "Hash": "C114E0D806A294AC58E7AFB0D77E08891F0D2FAE3E69374CEFD6E98008E56F3A",
+      "Bytes": 17752
+    },
+    {
+      "Path": "Zapret2\\utils\\update-ipset.ps1",
+      "Hash": "A8EC380B5DED225C9DB1A938F43506E6DFBBED50E9A34442DF096FA726AAF397",
+      "Bytes": 3949
+    },
+    {
+      "Path": "Zapret2\\utils\\update-release-core.ps1",
+      "Hash": "1B8B4236472E6CD63C9A9627E84B2F5EABD419F70D8D0DA63B79816259459ED5",
+      "Bytes": 14476
+    },
+    {
+      "Path": "Zapret2\\utils\\update-release-state.ps1",
+      "Hash": "9A8AA69438CF9CD0FC046CF9CDB707CFA1EA0CF3A26F45AD69A00CB5287E2F6D",
+      "Bytes": 31962
+    },
+    {
+      "Path": "Zapret2\\utils\\update-release.ps1",
+      "Hash": "F1FB552D47AEA1B3B829DF99307D001DF3852DEBE03F5311A19A91646D534DB7",
+      "Bytes": 7229
+    },
+    {
+      "Path": "Zapret2\\utils\\validate-runtime.ps1",
+      "Hash": "3615ABAF1178F40ADDF87792C1343646737A05E3ACE3ECF1C75EB21B87D13E19",
+      "Bytes": 2690
+    },
+    {
+      "Path": "Zapret2\\utils\\validate-stability.ps1",
+      "Hash": "A4BB9579DD5ACED53F2C092E536CDCAE273879A48F114292EED7C9624338AC62",
+      "Bytes": 21214
+    },
+    {
+      "Path": "Zapret2\\utils\\validate-support.ps1",
+      "Hash": "FF3CBC4AFD65EA9CF4AAF33557428FEB5CCCB8C2F9370CC20D7D6F4B82E02177",
+      "Bytes": 21344
+    },
+    {
+      "Path": "Zapret2\\utils\\validate-telegram.ps1",
+      "Hash": "E5A0F1F1FB124DF449EEF3AC15FCB7AC18369469F56BB0AEF953CCA136C7A0A1",
+      "Bytes": 33433
+    },
+    {
+      "Path": "Zapret2\\utils\\validate-wizard.ps1",
+      "Hash": "6652FE82C9BC49BFA749893BFBB6D39CDEC8AE78028BD296FBA6ED2E7A85B5BD",
+      "Bytes": 5127
+    },
+    {
+      "Path": "Zapret2\\utils\\validate.ps1",
+      "Hash": "8629CF93F571A52CCC178149C5C0D77AEF06EB111D14D3813F887C7F32D5194C",
+      "Bytes": 55417
+    },
+    {
+      "Path": "Zapret2\\utils\\voice_filter.mode",
+      "Hash": "FBC0D0AAD3FCDB7E78421EF4BE0A710ED3211B7E0C45BEEF385F60B81D5B5579",
+      "Bytes": 12
+    }
+  ]
 }

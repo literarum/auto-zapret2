@@ -1,256 +1,406 @@
-param([ValidateSet('Install','Check','Test','Force','Remove','Menu','Reports')][string]$Mode='Install')
+﻿param(
+    [ValidateSet('Status','Install','Check','Test','Force','Update','AutoOn','AutoOff','Enable','Disable','Remove','Menu','Reports')][string]$Mode='Status',
+    [switch]$TakeOver,      # согласие временно отключить другую программу обхода
+    [string]$Feed='',       # только для тестов: ответ GitHub из файла
+    [int]$HostPid=0         # процесс Launcher, который нельзя закрывать
+)
 $ErrorActionPreference='Stop'
-[Console]::OutputEncoding=[Text.Encoding]::UTF8
+try{[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)}catch{}
+if(!(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Adaptive\Engine.ps1'))){
+    Write-Host '@FAIL PACKAGE_MISSING|Комплект распакован не полностью|Распакуйте архив целиком и запустите Launcher.exe из распакованной папки.';exit 1
+}
+. (Join-Path $PSScriptRoot 'Adaptive\Engine.ps1')
 $source=$PSScriptRoot
-$root=Join-Path $env:ProgramFiles 'Zapret2AdaptiveSuite'
-$adaptive=Join-Path $root 'Adaptive'
-$bundle=Join-Path $root 'Zapret2'
-$exe=Join-Path $bundle 'bin\winws2.exe'
-$active=Join-Path $bundle 'runtime\service.txt'
-$image='"'+$exe+'" @"'+$active+'"'
-$receiptPath=Join-Path $root 'InstallReceipt.json'
-$userRoot=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Zapret2AdaptiveSuite'
-$userPackage=Join-Path $userRoot 'Package'
-$psExe=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$controller=Join-Path $adaptive 'Controller.ps1'
-$taskNames=@('Zapret2Suite-AutoProfile','Zapret2Suite-Recovery')
-$gate=$null;$held=$false;$bundleGate=$null;$bundleHeld=$false;$createdRoot=$false;$createdService=$false;$createdTasks=@();$createdLinks=@();$receipt=$null
-function Say($message){Write-Output ('['+(Get-Date -Format 'HH:mm:ss')+'] '+$message)}
-function Hash($p){(Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction Stop).Hash}
-function NoLink($p){$i=Get-Item -LiteralPath $p -Force -ErrorAction Stop;if($i.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Reparse point not allowed: $p"}}
-function TreeFiles($p){NoLink $p;foreach($i in Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop){if($i.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Linked item: $($i.FullName)"};if($i.PSIsContainer){TreeFiles $i.FullName}else{$i.FullName}}}
-function ParseScript($p){$tok=$null;$err=$null;[void][System.Management.Automation.Language.Parser]::ParseFile($p,[ref]$tok,[ref]$err);if(@($err).Count){throw ('PowerShell syntax error: '+$p+' '+$err[0].Message)}}
-function ReadJson($p){NoLink $p;Get-Content -LiteralPath $p -Raw -Encoding UTF8|ConvertFrom-Json}
-function SaveReceipt($status){
-    $receipt.Status=$status;$receipt.UpdatedUtc=[DateTime]::UtcNow.ToString('o')
-    $temp=Join-Path $root ('receipt-'+[guid]::NewGuid().ToString('N')+'.tmp')
-    [IO.File]::WriteAllText($temp,($receipt|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
-    try{if(Test-Path -LiteralPath $receiptPath){NoLink $receiptPath;[IO.File]::Replace($temp,$receiptPath,[NullString]::Value)}else{[IO.File]::Move($temp,$receiptPath)}}finally{if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
+$root=Join-Path $SuiteProgramFiles $SuiteProduct
+$old=$root+'.old'
+$P=Get-SuitePaths $root
+$setup=$null;$gate=$null;$aside=''
+
+function Assert-Platform{
+    $os=[Environment]::OSVersion.Version
+    if(![Environment]::Is64BitProcess -or $PSVersionTable.PSVersion.Major -ne 5 -or $os.Major -lt 10 -or $os.Build -lt 17763){Fail 'PLATFORM' ($os.ToString()+', PowerShell '+$PSVersionTable.PSVersion)}
+    $id=[Security.Principal.WindowsIdentity]::GetCurrent()
+    if(!([Security.Principal.WindowsPrincipal]::new($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){Fail 'ADMIN'}
+    # 64-разрядный процесс бывает и на ARM (эмуляция), драйвер там не загрузится.
+    if(@(Get-CimInstance Win32_Processor)[0].Architecture -eq 12){Fail 'ARM'}
 }
-function ValidateRelative([string]$rel){
-    if([string]::IsNullOrWhiteSpace($rel) -or [IO.Path]::IsPathRooted($rel) -or $rel -match '[:/]' -or @($rel.Split('\')|Where-Object {$_ -in @('','.','..')}).Count){throw 'Unsafe manifest path'}
-    $rel
+function Assert-Ready{
+    if(![IO.File]::Exists($SuiteCurl)){Fail 'CURL'}
+    $bfe=Get-Service BFE -ErrorAction SilentlyContinue
+    if(!$bfe -or $bfe.Status -ne 'Running'){Fail 'BFE'}
+    if(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))).AvailableFreeSpace -lt 200MB){Fail 'DISK'}
 }
-function VerifyPackage([string]$dir){
-    NoLink $dir;$mf=ReadJson (Join-Path $dir 'PackageManifest.json')
-    if($mf.Schema -ne 1 -or $mf.Product -ne 'Zapret2AdaptiveSuite' -or @($mf.Files).Count -lt 100 -or @($mf.Files).Count -gt 1000){throw 'Package manifest invalid'}
-    $seen=@{}
-    foreach($f in $mf.Files){$rel=ValidateRelative $f.Path;if($seen.ContainsKey($rel) -or $f.Hash -notmatch '^[A-Fa-f0-9]{64}$'){throw 'Duplicate or invalid hash'};$seen[$rel]=$true;$p=Join-Path $dir $rel;NoLink $p;if(!(Test-Path -LiteralPath $p -PathType Leaf) -or (Hash $p) -ne $f.Hash){throw "Package hash mismatch: $rel"}}
-    $actual=@(TreeFiles $dir|ForEach-Object {$_.Substring($dir.Length+1)}|Where-Object {$_ -ne 'PackageManifest.json'})
-    if($actual.Count -ne $seen.Count -or @($actual|Where-Object {!$seen.ContainsKey($_)}).Count){throw 'Unexpected package files'}
-    foreach($f in @('Install.ps1','Launcher.exe','Adaptive\Prepare.ps1','Adaptive\Controller.ps1','Zapret2\bin\winws2.exe','Zapret2\bin\WinDivert64.sys','Zapret2\service.bat')){if(!$seen.ContainsKey($f)){throw "Required file missing: $f"}}
-    foreach($f in @('Install.ps1','Adaptive\Prepare.ps1','Adaptive\Controller.ps1')){ParseScript (Join-Path $dir $f)}
-    $mf
+function Get-Receipt([string]$Path=$root){
+    if(!(Test-Path -LiteralPath $Path) -or !(Test-Protected $Path)){return $null}
+    $r=Read-JsonOrNull (Join-Path $Path 'InstallReceipt.json')
+    if($r -and $r.Product -eq $SuiteProduct){$r}
 }
-function CreateProtected([string]$path){
-    if(Test-Path -LiteralPath $path){throw "Directory exists: $path"}
-    NoLink (Split-Path -Parent $path)
-    $acl=New-Object Security.AccessControl.DirectorySecurity
-    $acl.SetAccessRuleProtection($true,$false)
-    $admins=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544');$system=[Security.Principal.SecurityIdentifier]::new('S-1-5-18');$users=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
-    $acl.SetOwner($admins)
-    foreach($sid in @($admins,$system)){$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))}
-    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($users,'ReadAndExecute','ContainerInherit,ObjectInherit','None','Allow'))
-    [void][IO.Directory]::CreateDirectory($path,$acl)
-    AssertProtected $path
+function Save-Receipt($Receipt,[string]$Status){$Receipt.Status=$Status;$Receipt.UpdatedUtc=[DateTime]::UtcNow.ToString('o');Write-Json $P.Receipt $Receipt}
+
+# ---------- Другие программы обхода ----------
+function Get-Conflicts{
+    $prefix=$root+'\'
+    # Имя winws2 нужно нам самим, поэтому чужая служба мешает даже остановленной.
+    $services=@(Get-CimInstance Win32_Service|Where-Object {$_.Name -in @('winws2','winws1','winws','zapret','zapret2','GoodbyeDPI') -and !(Test-OwnService $_ $P) -and ($_.Name -eq 'winws2' -or $_.State -ne 'Stopped' -or $_.StartMode -eq 'Auto')})
+    $processes=@(Get-CimInstance Win32_Process -Filter "Name='winws2.exe' OR Name='winws.exe' OR Name='goodbyedpi.exe'"|Where-Object {!$_.ExecutablePath -or !$_.ExecutablePath.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)})
+    $tasks=@(Get-ScheduledTask|Where-Object {$_.TaskName -like 'Zapret2-AutoProfile*' -and $_.State -ne 'Disabled'})
+    [pscustomobject]@{Services=$services;Processes=$processes;Tasks=$tasks;Names=@(@($services|ForEach-Object {'служба '+$_.Name})+@($processes|ForEach-Object {'программа '+$_.Name})+@($tasks|ForEach-Object {'задание '+$_.TaskName})|Select-Object -Unique)}
 }
-function AssertProtected($path){
-    NoLink $path;$acl=Get-Acl -LiteralPath $path
-    if(!$acl.AreAccessRulesProtected -or $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne 'S-1-5-32-544'){throw 'Protected root ACL invalid'}
-    $mask=[Security.AccessControl.FileSystemRights]::Write -bor [Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership
-    foreach($r in $acl.Access){if($r.AccessControlType -eq 'Allow' -and ($r.FileSystemRights -band $mask) -and $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin @('S-1-5-18','S-1-5-32-544')){throw 'Unsafe ACL'}}
-}
-function CopyPackage($dir,$to,$mf){
-    foreach($f in $mf.Files){$rel=ValidateRelative $f.Path;$p=Join-Path $to $rel;$parent=Split-Path -Parent $p;[void][IO.Directory]::CreateDirectory($parent);[IO.File]::Copy((Join-Path $dir $rel),$p,$false);if((Hash $p) -ne $f.Hash){throw "Copy hash mismatch: $rel"}}
-    [IO.File]::Copy((Join-Path $dir 'PackageManifest.json'),(Join-Path $to 'PackageManifest.json'),$false)
-    if((Hash (Join-Path $dir 'PackageManifest.json')) -ne (Hash (Join-Path $to 'PackageManifest.json'))){throw 'Manifest copy mismatch'}
-    $null=VerifyPackage $to
-}
-function InvokeChild($script,$arg,[int]$timeout=300){
-    $psi=New-Object Diagnostics.ProcessStartInfo;$psi.FileName=$psExe;$psi.Arguments='-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+$script+'" '+$arg
-    $psi.WorkingDirectory=Split-Path -Parent $script;$psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
-    $proc=[Diagnostics.Process]::Start($psi)
-    try{$out=$proc.StandardOutput.ReadToEndAsync();$err=$proc.StandardError.ReadToEndAsync();if(!$proc.WaitForExit($timeout*1000)){if($arg -ne '-Mode Force'){try{$proc.Kill();[void]$proc.WaitForExit(3000)}catch{}};throw "Child timed out; inspect active transaction before retry: $script"};if(!$out.Wait(2000) -or !$err.Wait(2000)){throw 'Child output unavailable'};if($out.Result){Write-Output $out.Result.TrimEnd()};if($proc.ExitCode -ne 0){throw ('Child exit '+$proc.ExitCode+': '+$err.Result.Trim())}}
-    finally{$proc.Dispose()}
-}
-function PrepareAt($where){
-    $a=Join-Path $where 'Adaptive';$z=Join-Path $where 'Zapret2'
-    foreach($p in @((Join-Path $a 'Profiles'),(Join-Path $a 'Reports'),(Join-Path $z 'runtime'))){[void][IO.Directory]::CreateDirectory($p)}
-    $lock=Join-Path $z 'runtime\engine-operation.lock';if(!(Test-Path -LiteralPath $lock)){[IO.File]::WriteAllBytes($lock,[byte[]]@())}
-    InvokeChild (Join-Path $a 'Prepare.ps1') '' 300
-    InvokeChild (Join-Path $a 'Controller.ps1') '-Mode PackageTest' 90
-    $m=ReadJson (Join-Path $a 'Manifest.json')
-    if(@($m.Profiles).Count -ne 24 -or (Hash (Join-Path $a 'Manifest.json')) -ne (Get-Content -LiteralPath (Join-Path $a 'Manifest.sha256') -Raw).Trim()){throw 'Generated profile manifest invalid'}
-}
-function TaskArgs($modeName){'-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+$controller+'" -Mode '+$modeName}
-function OwnedTask($name){
-    $t=Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue
-    if(!$t){return $null}
-    $kind=if($name -eq $taskNames[0]){'Run'}else{'Recover'}
-    if(@($t.Actions).Count -ne 1 -or $t.Actions[0].Execute -ne $psExe -or $t.Actions[0].Arguments -ne (TaskArgs $kind) -or $t.Principal.UserId -notin @('SYSTEM','NT AUTHORITY\SYSTEM','S-1-5-18')){throw "Task ownership mismatch: $name"}
-    $t
-}
-function ServiceSnapshot{Get-CimInstance Win32_Service -Filter "Name='winws2'" -ErrorAction Stop}
-function OwnedService{
-    $s=ServiceSnapshot
-    if($s -and ($s.PathName -ne $image -or $s.StartName -ne 'LocalSystem')){throw 'A different winws2 service is installed'}
-    $s
-}
-function VerifyInstalled{
-    AssertProtected $root
-    $r=ReadJson $receiptPath
-    if($r.Product -ne 'Zapret2AdaptiveSuite' -or $r.Root -ne $root -or $r.Status -ne 'Installed'){throw 'No committed suite installation'}
-    $s=OwnedService
-    if(!$s -or $s.State -ne 'Running' -or $s.StartMode -ne 'Auto'){throw 'Service is not running automatically'}
-    Say ('SERVICE='+$s.State+' / '+$s.StartMode)
-    foreach($name in $taskNames){
-        $t=OwnedTask $name;if(!$t -or !$t.Settings.Enabled){throw "Task missing or disabled: $name"}
-        $x=[xml](Export-ScheduledTask -TaskName $name -TaskPath '\')
-        $ns=New-Object Xml.XmlNamespaceManager($x.NameTable);$ns.AddNamespace('t',$x.DocumentElement.NamespaceURI)
-        $interval=$x.SelectSingleNode('//t:TimeTrigger/t:Repetition/t:Interval',$ns)
-        $duration=$x.SelectSingleNode('//t:TimeTrigger/t:Repetition/t:Duration',$ns)
-        $boot=$x.SelectSingleNode('//t:BootTrigger/t:Delay',$ns)
-        $minutes=if($name -eq $taskNames[0]){15}else{2};$delay=if($name -eq $taskNames[0]){'PT20S'}else{'PT10S'}
-        if(!$interval -or $interval.InnerText -ne ('PT'+$minutes+'M') -or $duration -or !$boot -or $boot.InnerText -ne $delay -or $t.Settings.MultipleInstances -ne 'IgnoreNew'){throw "Task schedule mismatch: $name"}
-        Say ($name+' '+$t.State+' interval='+$interval.InnerText)
+# Всё, что отключаем, сначала записываем в квитанцию: удаление вернёт как было.
+function Disable-Conflicts($Conflicts,$Receipt){
+    $sc=Join-Path $SuiteSystem 'sc.exe'
+    $Receipt.Replaced=@(@($Receipt.Replaced|Where-Object {$_.Kind})+
+        @($Conflicts.Tasks|ForEach-Object {[pscustomobject]@{Kind='Task';Name=$_.TaskName;Path=$_.TaskPath}})+
+        @($Conflicts.Services|ForEach-Object {[pscustomobject]@{Kind='Service';Name=$_.Name;PathName=$_.PathName;DisplayName=$_.DisplayName;StartMode=$_.StartMode;Running=($_.State -ne 'Stopped');Strategy=$(if($_.Name -eq 'winws2'){Get-Strategy}else{''})}}))
+    Save-Receipt $Receipt $Receipt.Status
+    foreach($t in $Conflicts.Tasks){$null=Disable-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath;Stop-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -ErrorAction SilentlyContinue}
+    foreach($s in $Conflicts.Services){
+        Say ('Отключаю службу '+$s.Name)
+        Stop-Service -Name $s.Name -Force -ErrorAction SilentlyContinue
+        if($s.Name -eq 'winws2'){& $sc delete winws2|Out-Null}else{Set-Service -Name $s.Name -StartupType Disabled}
     }
-    Say ('REPORTS='+$adaptive)
+    foreach($x in $Conflicts.Processes){Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue}
+    for($i=0;$i -lt 25 -and (Get-Conflicts).Names.Count;$i++){Start-Sleep -Milliseconds 400}
+    $left=@((Get-Conflicts).Names);if($left.Count){Fail 'CONFLICT' ($left -join ', ')}
 }
-function AddTask($name,$modeName,$minutes,$delay){
-    $action=New-ScheduledTaskAction -Execute $psExe -Argument (TaskArgs $modeName) -WorkingDirectory $adaptive
-    $principal=New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
-    $settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-    $boot=New-ScheduledTaskTrigger -AtStartup;$boot.Delay=$delay
-    $repeat=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes $minutes)
-    $null=Register-ScheduledTask -TaskName $name -TaskPath '\' -Action $action -Principal $principal -Settings $settings -Trigger @($boot,$repeat) -Description 'Zapret2 Adaptive Suite: local network health and recovery'
-    $script:createdTasks+=@($name)
-    $null=OwnedTask $name
-}
-function LinkSpecs{
-    $desk=[Environment]::GetFolderPath('DesktopDirectory')
-    $menu=[Environment]::GetFolderPath('Programs')
-    $launch=Join-Path $root 'Launcher.exe'
-    @([pscustomobject]@{Path=(Join-Path $desk 'Zapret2 - Rescan Network.lnk');Args='--force';Target=$launch;Icon='shell32.dll,14'},[pscustomobject]@{Path=(Join-Path $desk 'Zapret2 - Management and Updates.lnk');Args='--menu';Target=$launch;Icon='shell32.dll,21'},[pscustomobject]@{Path=(Join-Path $desk 'Zapret2 - Diagnostic Reports.lnk');Args='"'+$adaptive+'"';Target=(Join-Path $env:WINDIR 'explorer.exe');Icon='shell32.dll,4'},[pscustomobject]@{Path=(Join-Path $menu 'Zapret2 Adaptive Suite.lnk');Args='';Target=$launch;Icon='shell32.dll,14'})
-}
-function AddLinks{
-    $ws=New-Object -ComObject WScript.Shell
-    foreach($x in LinkSpecs){if(Test-Path -LiteralPath $x.Path){throw "Shortcut already exists: $($x.Path)"}}
-    foreach($x in LinkSpecs){
-        $l=$ws.CreateShortcut($x.Path);$l.TargetPath=$x.Target;$l.Arguments=$x.Args;$l.WorkingDirectory=$root;$l.IconLocation=(Join-Path $env:WINDIR ('System32\'+$x.Icon));$l.Description='Zapret2 Adaptive Suite';$l.Save();$script:createdLinks+=@($x.Path)
-        $v=$ws.CreateShortcut($x.Path);if($v.TargetPath -ne $x.Target -or $v.Arguments -ne $x.Args){throw 'Shortcut verification failed'}
+function Restore-Replaced($Receipt){
+    foreach($x in @($Receipt.Replaced|Where-Object {$_.Kind})){
+        try{
+            if($x.Kind -eq 'Task'){$null=Enable-ScheduledTask -TaskName $x.Name -TaskPath $x.Path;continue}
+            $start=@{Auto='Automatic';Manual='Manual'}[[string]$x.StartMode];if(!$start){$start='Disabled'}
+            if($x.Name -eq 'winws2'){
+                for($i=0;$i -lt 20 -and (Get-SuiteService);$i++){Start-Sleep -Milliseconds 500}
+                $null=New-Service -Name winws2 -BinaryPathName $x.PathName -DisplayName $x.DisplayName -StartupType $start
+                if($x.Strategy){Set-ItemProperty -LiteralPath $SuiteServiceKey -Name Zapret2NextStrategy -Value $x.Strategy -Type String}
+            }else{Set-Service -Name $x.Name -StartupType $start}
+            # Windows иногда отказывает в первом запуске сразу после остановки другой службы.
+            if($x.Running){for($i=1;;$i++){try{Start-Service -Name $x.Name -ErrorAction Stop;break}catch{if($i -ge 5){throw};Start-Sleep -Seconds 2}}}
+            Say ('Возвращена служба '+$x.Name)
+        }catch{Say ('Не удалось вернуть '+$x.Name+': '+$_.Exception.Message)}
     }
 }
-function RemoveOwnedLinks{
+
+# ---------- Ярлыки и список программ ----------
+function Get-LinkPaths{
+    @((Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Zapret2.lnk'),(Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Zapret2.lnk'))
+}
+function Remove-Links{
     $ws=New-Object -ComObject WScript.Shell
-    foreach($x in LinkSpecs){if(Test-Path -LiteralPath $x.Path){$l=$ws.CreateShortcut($x.Path);if($l.TargetPath -eq $x.Target -and $l.Arguments -eq $x.Args -and $l.Description -eq 'Zapret2 Adaptive Suite'){Remove-Item -LiteralPath $x.Path -Force}else{Say "Unrelated shortcut preserved: $($x.Path)"}}}
+    foreach($d in @('CommonDesktopDirectory','CommonPrograms','DesktopDirectory','Programs')){
+        $dir=[Environment]::GetFolderPath($d);if(!$dir -or ![IO.Directory]::Exists($dir)){continue}
+        foreach($f in Get-ChildItem -LiteralPath $dir -Filter 'Zapret2*.lnk' -File -ErrorAction SilentlyContinue){
+            try{$l=$ws.CreateShortcut($f.FullName);if(($l.TargetPath+' '+$l.Arguments) -like ('*'+$root+'\*')){[IO.File]::Delete($f.FullName)}}catch{}
+        }
+    }
 }
-function RemoveService{
-    $s=OwnedService;if(!$s){return}
-    $c=Get-Service winws2
-    if($c.Status -ne 'Stopped'){$c.Stop();$c.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(30))}
-    $s=OwnedService;$r=Invoke-CimMethod -InputObject $s -MethodName Delete -ErrorAction Stop
-    if($r.ReturnValue -ne 0){throw ('Service deletion failed: '+$r.ReturnValue)}
-    $c.Dispose()
-    for($i=0;$i -lt 20 -and (ServiceSnapshot);$i++){Start-Sleep -Milliseconds 250}
-    if(ServiceSnapshot){throw 'Service removal not verified'}
+function Add-Integration{
+    Remove-Links
+    $ws=New-Object -ComObject WScript.Shell
+    foreach($f in Get-LinkPaths){
+        $l=$ws.CreateShortcut($f);$l.TargetPath=$P.Launcher;$l.WorkingDirectory=$SuiteSystem
+        $l.IconLocation=$P.Launcher+',0';$l.Description='Zapret2 Adaptive Suite';$l.Save()
+    }
+    $null=New-Item -Path $SuiteUninstallKey -Force
+    foreach($v in @(@('DisplayName','Zapret2 Adaptive Suite'),@('DisplayVersion',$SuiteVersion),@('Publisher','Zapret2 Adaptive Suite'),@('InstallLocation',$root),@('DisplayIcon',$P.Launcher),@('UninstallString','"'+$P.Launcher+'" --uninstall'))){
+        $null=New-ItemProperty -LiteralPath $SuiteUninstallKey -Name $v[0] -Value $v[1] -PropertyType String -Force
+    }
+    foreach($v in @(@('NoModify',1),@('NoRepair',1),@('EstimatedSize',22000))){$null=New-ItemProperty -LiteralPath $SuiteUninstallKey -Name $v[0] -Value $v[1] -PropertyType DWord -Force}
 }
-function LockBundle{
-    $h=[Security.Cryptography.SHA256]::Create();try{$key=[BitConverter]::ToString($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($bundle.ToUpperInvariant()))).Replace('-','')}finally{$h.Dispose()}
-    $script:bundleGate=[Threading.Mutex]::new($false,'Global\Zapret2Next-Bundle-'+$key)
-    try{$script:bundleHeld=$bundleGate.WaitOne(0)}catch [Threading.AbandonedMutexException]{$script:bundleHeld=$true}
-    if(!$bundleHeld){throw 'Adaptive scan or vendor operation is active. No changes made.'}
+
+# ---------- Остановка и удаление файлов ----------
+function Get-RootTasks{@(Get-ScheduledTask -ErrorAction SilentlyContinue|Where-Object {$_.TaskName -like 'Zapret2Next-Telegram-*' -and @($_.Actions).Count -and [string]$_.Actions[0].Execute -like ($root+'\*')})}
+# Launcher.exe нельзя удалить, пока он открыт, но можно переместить.
+function Move-HostLauncher{
+    if(!$HostPid){return}
+    $h=Get-CimInstance Win32_Process -Filter ('ProcessId='+$HostPid)
+    if(!$h -or $h.ExecutablePath -ine $P.Launcher){return}
+    $dir=Join-Path $env:SystemRoot ('Temp\Zapret2Suite-'+[guid]::NewGuid().ToString('N'));New-ProtectedDirectory $dir
+    $script:aside=Join-Path $dir 'Launcher.exe';[IO.File]::Move($P.Launcher,$aside)
+    $clean="Wait-Process -Id $HostPid -Timeout 86400 -ErrorAction SilentlyContinue;`$d='$($dir -replace "'","''")';for(`$i=0;`$i -lt 60 -and (Test-Path -LiteralPath `$d);`$i++){Start-Sleep 1;Remove-Item -LiteralPath `$d -Recurse -Force -ErrorAction SilentlyContinue}"
+    Start-Process -FilePath $SuitePowerShell -WindowStyle Hidden -WorkingDirectory $SuiteSystem -ArgumentList ('-NoProfile -NonInteractive -EncodedCommand '+[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($clean)))
 }
+function Stop-Everything{
+    Set-SuiteTasks $false
+    $tg=@(Get-RootTasks);foreach($t in $tg){Stop-ScheduledTask -TaskName $t.TaskName -TaskPath '\' -ErrorAction SilentlyContinue}
+    $script:gate=Enter-Gate (Get-BundleGateName $P) 30;if(!$gate){Fail 'BUSY'}
+    if(Test-OwnService (Get-SuiteService) $P){Stop-SuiteService $P}
+    foreach($x in @(Get-CimInstance Win32_Process|Where-Object {$_.ExecutablePath -and $_.ExecutablePath -like ($root+'\*') -and $_.ProcessId -ne $HostPid})){Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue}
+    Stop-SuiteDriver $root
+}
+function Move-Directory([string]$From,[string]$To){
+    for($i=1;;$i++){try{[IO.Directory]::Move($From,$To);return}catch{if($i -ge 12){Fail 'FILES_BUSY' $_.Exception.GetBaseException().Message};Start-Sleep -Milliseconds 500}}
+}
+function Move-TelegramData([string]$From,[string]$To){
+    $a=Join-Path $From 'Zapret2\runtime\telegram';$b=Join-Path $To 'Zapret2\runtime\telegram'
+    if([IO.Directory]::Exists($a) -and ![IO.Directory]::Exists($b)){try{Assert-NoLink $a;[void][IO.Directory]::CreateDirectory((Split-Path -Parent $b));[IO.Directory]::Move($a,$b)}catch{Say 'Настройки Telegram-прокси не перенесены'}}
+}
+
+# ---------- Установка, обновление и исправление - один и тот же путь ----------
+function Install-Suite{
+    $total=6;$stage=$null;$previous=$null;$moved=$false;$fresh=$false;$active=$false;$off=$false;$receipt=$null;$script:source=$source
+    Step 1 $total 'Проверяю комплект'
+    Assert-Ready
+    # Прошлая установка оборвалась (например, выключили питание) - вернуть рабочую копию.
+    if(Test-Path -LiteralPath $old){
+        $now=Get-Receipt
+        if($now -and $now.Status -eq 'Installed'){try{Remove-Tree $old}catch{Fail 'FILES_BUSY' $old}}
+        elseif(Get-Receipt $old){Say 'Прошлая установка была прервана, восстанавливаю';Stop-Everything;Exit-Gate $gate;$script:gate=$null;Remove-Tree $root;Move-Directory $old $root;try{if(Test-OwnService (Get-SuiteService) $P){Start-SuiteService $P;Set-SuiteTasks $true}}catch{Say $_.Exception.Message}}
+        else{Move-Directory $old ($root+'.unknown-'+[guid]::NewGuid().ToString('N').Substring(0,8))}
+    }
+    $inside=$source -ieq $root
+    if($inside -and [IO.File]::Exists($P.Spare)){$bad=@(Get-DamagedFiles $P);if($bad.Count){Stop-Everything;Restore-Files $P $bad;Exit-Gate $gate;$script:gate=$null}}
+    $package=Read-Package $source -Installed:$inside
+    Say ('Файлов проверено: '+@($package.Files).Count)
+    $conflicts=Get-Conflicts
+    if($conflicts.Names.Count -and !$TakeOver){Tell 'conflict' ($conflicts.Names -join ', ');Fail 'CONFLICT' ($conflicts.Names -join ', ')}
+    try{
+        Step 2 $total 'Готовлю место'
+        if($inside){
+            $stage=$root+'.stage-'+[guid]::NewGuid().ToString('N').Substring(0,8);New-ProtectedDirectory $stage
+            Copy-Package $root $stage $package -Installed;$script:source=$stage
+        }
+        $previous=Get-Receipt;$active=[bool]($previous -and $previous.Status -eq 'Installed');$off=$active -and $previous.Enabled -eq $false
+        if(Test-Path -LiteralPath $root){
+            $moved=$true;Stop-Everything
+            Move-HostLauncher
+            if($previous){Move-Directory $root $old}
+            else{$moved=$false;Move-Directory $root ($root+'.unknown-'+[guid]::NewGuid().ToString('N').Substring(0,8))}
+        }
+        if(!$gate){$script:gate=Enter-Gate (Get-BundleGateName $P) 10;if(!$gate){Fail 'BUSY'}}
+
+        Step 3 $total 'Копирую файлы'
+        New-ProtectedDirectory $root;$fresh=$true
+        $replaced=@(if($previous){$previous.Replaced|Where-Object {$_.Kind}})
+        $receipt=[pscustomobject]@{Product=$SuiteProduct;Version=$SuiteVersion;Root=$root;Status='Installing';Enabled=!$off;AutoUpdate=!($previous -and $previous.AutoUpdate -eq $false);Replaced=$replaced;UpdatedUtc=''}
+        Save-Receipt $receipt 'Installing'
+        Copy-Package $source $root $package -Installed:$inside
+        Save-Spare $P
+        foreach($d in @((Split-Path -Parent $P.Active))){[void][IO.Directory]::CreateDirectory($d)}
+        if($previous){
+            $keep=if([IO.Directory]::Exists((Join-Path $old 'Saved'))){Join-Path $old 'Saved'}else{$old}
+            $n=@(Copy-UserFiles $keep $root).Count;if($n){Say ('Сохранено ваших настроек и списков: '+$n)}
+        }
+
+        $manifest=Build-Profiles $P -OnProgress {param($i,$n,$name) Step 4 $total ('Готовлю стратегии: '+$i+' из '+$n)}
+        Say ('Готово стратегий: '+@($manifest.Profiles).Count)
+
+        Step 5 $total 'Настраиваю службу'
+        if($conflicts.Names.Count){Disable-Conflicts $conflicts $receipt}
+        # Если обновление застало подбор, берём исходную стратегию, а не пробную.
+        $j=Read-JsonOrNull (Join-Path $old 'Adaptive\Recovery.json');$name=if($j){[string]$j.Strategy}else{Get-Strategy}
+        $first=@(@($manifest.Profiles|Where-Object Name -eq $name)+@($manifest.Profiles|Where-Object Name -eq $SuiteDefaultProfile))[0]
+        [IO.File]::WriteAllBytes($P.Active,[IO.File]::ReadAllBytes((Join-Path $P.Profiles $first.File)))
+        Register-SuiteService $P $first.Name
+        # Защиту, которую пользователь выключил, обновление не включает.
+        if($off){Set-SuiteServiceStart Disabled}else{Start-SuiteService $P;Set-SuiteServiceStart Automatic}
+        Register-SuiteTasks $P;if($off){Set-SuiteTasks $false}
+        Add-Integration
+        Save-Receipt $receipt 'Installed'
+    }catch{
+        $reason=$_.Exception.Message
+        Say 'Возвращаю всё как было'
+        try{
+            if($fresh){
+                # Новый экземпляр ещё не принят: убираем только то, что создали сами.
+                $own=Test-OwnService (Get-SuiteService) $P
+                if($own -and $active){Stop-SuiteService $P}elseif($own){Remove-SuiteService $P}
+                if(!$active){Remove-SuiteTasks;Remove-Links;Remove-Item -LiteralPath $SuiteUninstallKey -Recurse -Force -ErrorAction SilentlyContinue}
+                Stop-SuiteDriver $root
+                Remove-Tree $root
+            }
+            if($moved){
+                if([IO.Directory]::Exists($old)){Move-Directory $old $root}
+                $launcher=Join-Path $root 'Launcher.exe'
+                if($aside -and ![IO.File]::Exists($launcher)){[IO.File]::WriteAllBytes($launcher,[IO.File]::ReadAllBytes($aside))}
+                if($active){
+                    # Прежняя версия может не знать заданий новой.
+                    $text=[IO.File]::ReadAllText($P.Controller)
+                    foreach($x in $SuiteTasks){if(!$text.Contains("'"+$x.Mode+"'")){Unregister-ScheduledTask -TaskName $x.Name -TaskPath '\' -Confirm:$false -ErrorAction SilentlyContinue}}
+                    if($off){Set-SuiteTasks $false}
+                }
+                if($active -and $previous.Enabled -ne $false){
+                    if(Test-OwnService (Get-SuiteService) $P){Start-SuiteService $P};Set-SuiteTasks $true
+                    foreach($t in Get-RootTasks){Start-ScheduledTask -TaskName $t.TaskName -TaskPath '\' -ErrorAction SilentlyContinue}
+                }
+            }
+            if($receipt -and $conflicts.Names.Count){$receipt.Replaced=@($receipt.Replaced|Where-Object {$_.Kind}|Select-Object -Skip $replaced.Count);Restore-Replaced $receipt}
+        }catch{Say ('Откат выполнен не полностью: '+$_.Exception.Message)}
+        throw [InvalidOperationException]::new($reason)
+    }finally{if($stage){try{Remove-Tree $stage}catch{}}}
+
+    # Дальше установка уже принята: эти шаги её не отменяют.
+    Step 6 $total 'Завершаю'
+    if($previous){
+        Move-TelegramData $(if([IO.Directory]::Exists((Join-Path $old 'Saved'))){Join-Path $old 'Saved'}else{$old}) $root
+        foreach($t in Get-RootTasks){Start-ScheduledTask -TaskName $t.TaskName -TaskPath '\' -ErrorAction SilentlyContinue}
+        try{Remove-Tree $old}catch{Say 'Прежняя версия будет удалена при следующей установке'}
+    }
+    Assert-Installed
+    Exit-Gate $gate;$script:gate=$null
+    if($off){return}
+    # Первый подбор - сразу на глазах у пользователя. Его неудача не отменяет установку.
+    Step 1 1 'Проверяю доступность сайтов'
+    Invoke-Controller 'Run'
+}
+function Assert-Installed{
+    $r=Get-Receipt;if(!$r -or $r.Status -ne 'Installed'){Fail 'NOT_INSTALLED'}
+    $s=Get-OwnService $P
+    if($r.Enabled -eq $false){return $r}
+    if(!$s){Fail 'INSTALL_DAMAGED' 'нет службы'}
+    if($s.State -ne 'Running' -or $s.StartMode -ne 'Auto'){Fail 'SERVICE_START' ($s.State+', '+$s.StartMode)}
+    foreach($x in @(Get-BrokenTasks $P)){Fail 'INSTALL_DAMAGED' $x.Name}
+}
+function Invoke-Controller([string]$ControllerMode){
+    # Вывод контроллера идёт в окно построчно, поэтому виден ход подбора.
+    & $SuitePowerShell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $P.Controller -Mode $ControllerMode|ForEach-Object {Write-Host $_}
+    $script:controllerExit=$LASTEXITCODE
+}
+function Expand-Package([string]$Zip,[string]$To){
+    Add-Type -AssemblyName System.IO.Compression
+    $fs=[IO.File]::OpenRead($Zip);$z=$null
+    try{
+        $z=[IO.Compression.ZipArchive]::new($fs,[IO.Compression.ZipArchiveMode]::Read);$sum=0
+        foreach($e in $z.Entries){
+            if($e.FullName.EndsWith('/')){continue}
+            # Первый уровень - папка комплекта. Путь проверяется: архив не должен писать за её пределы.
+            $rel=($e.FullName -split '/',2)[1];if($rel){$rel=$rel.Replace('/','\')}
+            $sum+=$e.Length;if(!(Test-RelativePath $rel) -or $sum -gt 300MB){Fail 'UPDATE_DAMAGED' $e.FullName}
+            $dst=Join-Path $To $rel;[void][IO.Directory]::CreateDirectory((Split-Path -Parent $dst))
+            $in=$e.Open();$out=[IO.File]::Create($dst);try{$in.CopyTo($out)}finally{$out.Dispose();$in.Dispose()}
+        }
+    }finally{if($z){$z.Dispose()};$fs.Dispose()}
+}
+# Возвращает текст итога. Саму установку выполняет новый комплект тем же общим путём.
+function Update-Suite{
+    $r=Get-Receipt;if(!$r -or $r.Status -ne 'Installed'){Fail 'NOT_INSTALLED'}
+    Step 1 1 'Проверяю обновления'
+    $release=Get-Release $Feed
+    if(!$release -or [version]$release.Version -le (ConvertTo-Version $r.Version)){return 'Установлена последняя версия'}
+    $dir=$root+'.update-'+[guid]::NewGuid().ToString('N').Substring(0,8);New-ProtectedDirectory $dir
+    try{
+        Step 1 1 ('Скачиваю версию '+$release.Version)
+        $zip=Join-Path $dir 'update.zip';$new=Join-Path $dir 'package'
+        Enable-Tls;try{[Net.WebClient]::new().DownloadFile($release.Url,$zip)}catch{Fail 'UPDATE_NET' $_.Exception.GetBaseException().Message}
+        if((Get-Sha $zip) -ne $release.Hash){Fail 'UPDATE_DAMAGED' 'SHA-256'}
+        [void][IO.Directory]::CreateDirectory($new);Expand-Package $zip $new
+        if((ConvertTo-Version (Read-Package $new).Version) -ne [version]$release.Version){Fail 'UPDATE_DAMAGED' 'версия'}
+        & $SuitePowerShell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $new 'Install.ps1') -Mode Install -HostPid $HostPid|ForEach-Object {Write-Host $_}
+        if($LASTEXITCODE){$script:exit=1;return ''}
+        'Обновлено до версии '+$release.Version
+    }finally{try{Remove-Tree $dir}catch{}}
+}
+function Set-AutoUpdate([bool]$On){
+    $r=Get-Receipt;if(!$r -or $r.Status -ne 'Installed'){Fail 'NOT_INSTALLED'}
+    $r|Add-Member AutoUpdate $On -Force;Save-Receipt $r 'Installed'
+}
+function Remove-Suite{
+    $r=Get-Receipt;if(!$r -or $r.Status -eq 'Uninstalled'){Fail 'NOT_INSTALLED'}
+    Step 1 3 'Останавливаю службу';Stop-Everything
+    Save-Receipt $r 'Removing'
+    Remove-SuiteTasks
+    foreach($t in Get-RootTasks){Unregister-ScheduledTask -TaskName $t.TaskName -TaskPath '\' -Confirm:$false -ErrorAction SilentlyContinue}
+    if(Test-OwnService (Get-SuiteService) $P){Remove-SuiteService $P}
+    Step 2 3 'Удаляю файлы'
+    Remove-Links;Remove-Item -LiteralPath $SuiteUninstallKey -Recurse -Force -ErrorAction SilentlyContinue
+    if(![IO.Directory]::Exists($P.Saved)){
+        [void][IO.Directory]::CreateDirectory($P.Saved);$null=@(Copy-UserFiles $root $P.Saved);Move-TelegramData $root $P.Saved
+        foreach($f in @('LatestReport.json','LastFullReport.json','Controller.log')){$x=Join-Path $P.Adaptive $f;if([IO.File]::Exists($x)){[IO.File]::Copy($x,(Join-Path $P.Saved $f),$true)}}
+    }
+    Move-HostLauncher
+    $left=0
+    foreach($i in Get-ChildItem -LiteralPath $root -Force){if($i.Name -notin @('Saved','InstallReceipt.json')){try{Remove-Tree $i.FullName}catch{$left++}}}
+    Step 3 3 'Возвращаю прежние программы'
+    Restore-Replaced $r;$r.Replaced=@()
+    Save-Receipt $r 'Uninstalled'
+    if($left){Say 'Часть файлов занята; они исчезнут при следующей установке'}
+}
+function Set-Enabled([bool]$On){
+    $r=Get-Receipt;if(!$r -or $r.Status -ne 'Installed'){Fail 'NOT_INSTALLED'}
+    if(!(Get-OwnService $P)){Fail 'INSTALL_DAMAGED' 'нет службы'}
+    if($On){
+        Assert-NoForeignEngine $P
+        Set-SuiteServiceStart Automatic;Start-SuiteService $P
+        $r|Add-Member Enabled $true -Force;Save-Receipt $r 'Installed';Set-SuiteTasks $true
+        Start-ScheduledTask -TaskName 'Zapret2Suite-AutoProfile' -TaskPath '\' -ErrorAction SilentlyContinue
+    }else{
+        $r|Add-Member Enabled $false -Force;Save-Receipt $r 'Installed';Set-SuiteTasks $false
+        $script:gate=Enter-Gate (Get-BundleGateName $P) 30;if(!$gate){Fail 'BUSY'}
+        # Прерванный подбор мог оставить пробную стратегию; журнал вернёт исходную при включении.
+        Set-SuiteServiceStart Disabled;Stop-SuiteService $P
+    }
+}
+# Одно место, где решается, что видит пользователь.
+function Show-Status{
+    $r=Get-Receipt;$color='gray';$primary='Install';$text='Установить';$title='Не установлено';$detail=''
+    if($r -and $r.Status -eq 'Uninstalled'){}
+    elseif($r -and $r.Status -ne 'Installed'){$color='orange';$title='Установка не завершена';$text='Исправить'}
+    elseif($r){
+        $s=Get-SuiteService;$report=Read-JsonOrNull $P.Report
+        if(!(Test-OwnService $s $P)){$color='red';$title='Требуется исправление';$text='Исправить'}
+        elseif($r.Enabled -eq $false){$title='Выключено';$primary='Enable';$text='Включить'}
+        elseif($s.State -ne 'Running'){$color='red';$title='Остановлено';$detail=$SuiteErrors.SERVICE_START[1];$text='Исправить'}
+        else{
+            $color='green';$title='Включено';$primary='Disable';$text='Выключить'
+            # Пока комплект справляется сам, пользователю знать нечего.
+            switch([string]$report.Result){
+                'NOT_FOUND'{$color='orange';$title='Сайты не открываются';$detail=if(@($report.DnsBlocked|Where-Object {$_}).Count){'Смените DNS: «Ещё» → «Расширенное меню».'}else{'Подбор повторится автоматически.'}}
+                'OFFLINE'{$color='orange';$title='Нет интернета'}
+                'FAILED'{$color='orange';$x=Explain ([string]$report.Error);$title=$x.Title;$detail=$x.Advice}
+            }
+        }
+        $have=ConvertTo-Version $r.Version;$mine=ConvertTo-Version $SuiteVersion
+        # Старый комплект не предлагает «обновить» более новую установку.
+        if($mine -gt $have -or ($mine -eq $have -and $source -ine $root -and (Read-JsonOrNull $P.Package).CreatedUtc -ne (Read-JsonOrNull (Join-Path $source 'PackageManifest.json')).CreatedUtc)){Tell 'update' '1'}
+        $m=Read-JsonOrNull $P.Maintenance
+        if($m -and $m.Release -and (ConvertTo-Version $m.Release) -gt $have -and (ConvertTo-Version $m.Release) -gt $mine){Tell 'release' $m.Release}
+        Tell 'auto' ([int]($r.AutoUpdate -ne $false));Tell 'version' $r.Version
+    }
+    Tell 'installed' ([int][bool]($r -and $r.Status -eq 'Installed'))
+    Tell 'removable' ([int][bool]($r -and $r.Status -ne 'Uninstalled'))
+    Tell 'color' $color;Tell 'title' $title;Tell 'detail' $detail;Tell 'primary' $primary;Tell 'primaryText' $text
+}
+
+$exit=0;$done='';$controllerExit=0
 try{
-    if(![Environment]::Is64BitProcess -or $PSVersionTable.PSVersion.Major -ne 5 -or [Environment]::OSVersion.Version.Build -lt 19041){throw 'Windows 10/11 x64 and Windows PowerShell 5.1 required'}
-    $id=[Security.Principal.WindowsIdentity]::GetCurrent();if(!([Security.Principal.WindowsPrincipal]::new($id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))){throw 'Administrative consent required'}
-    if($id.User.Value -eq 'S-1-5-18'){throw 'Run the visible installer from your own Windows account, not SYSTEM'}
-    $computer=Get-CimInstance Win32_ComputerSystem
-    if($computer.PartOfDomain){throw 'Domain-joined device: installation not permitted by this package'}
-    if($Mode -in @('Install','Remove') -and (!$computer.UserName -or $computer.UserName -ine $id.Name)){throw 'Use the logged-on Windows account and its normal UAC consent; alternate administrator profile is not supported'}
-    if($Mode -eq 'Install' -and ([IO.Path]::GetPathRoot($root) -ne 'C:\' -or [IO.Path]::GetPathRoot($userRoot) -ne 'C:\')){throw 'This release requires the Windows and user directories on C:'}
-    if($Mode -eq 'Check'){
-        if(Test-Path -LiteralPath $receiptPath){VerifyInstalled}else{$mf=VerifyPackage $source;Say ('PACKAGE_FILES='+@($mf.Files).Count);if(ServiceSnapshot){Say 'Existing service detected; fresh install will not overwrite it'}}
-        Say 'RESULT=CHECK_COMPLETE';exit 0
+    Assert-Platform
+    if($Mode -in @('Install','Remove','Enable','Disable','Test','AutoOn','AutoOff')){$setup=Enter-Gate 'Global\Zapret2AdaptiveSuite-Setup';if(!$setup){Fail 'BUSY'}}
+    switch($Mode){
+        'Status'{Show-Status}
+        'Install'{Install-Suite;$done='Установлено'}
+        'Remove'{Remove-Suite;$done='Удалено. Списки и отчёты сохранены'}
+        'Enable'{Set-Enabled $true;$done='Включено'}
+        'Disable'{Set-Enabled $false;$done='Выключено'}
+        'Update'{$done=Update-Suite}
+        'AutoOn'{Set-AutoUpdate $true;$done='Автообновление включено'}
+        'AutoOff'{Set-AutoUpdate $false;$done='Автообновление выключено'}
+        'Force'{Assert-Installed;Invoke-Controller 'Force';if($controllerExit){$exit=1}else{$done='Подбор завершён'}}
+        'Check'{
+            $r=Get-Receipt
+            if($r -and $r.Status -eq 'Installed'){Say ('Проверено файлов: '+@((Read-Package $root -Installed).Files).Count);Assert-Installed;$done='Установка исправна'}
+            else{Say ('Проверено файлов: '+@((Read-Package $source).Files).Count);$done='Комплект исправен'}
+        }
+        'Test'{
+            # Полная репетиция в отдельной папке: без службы, заданий и изменений в системе.
+            $inside=$source -ieq $root;$package=Read-Package $source -Installed:$inside
+            $qa=Join-Path $SuiteProgramFiles ('Zapret2Suite-QA-'+[guid]::NewGuid().ToString('N'));New-ProtectedDirectory $qa
+            try{
+                Copy-Package $source $qa $package -Installed:$inside
+                $q=Get-SuitePaths $qa
+                $m=Build-Profiles $q -Strict -OnProgress {param($i,$n,$name) Step $i $n ('Проверяю стратегию '+$name)}
+                $done='Тест пройден, стратегий: '+@($m.Profiles).Count
+            }finally{Remove-Tree $qa}
+        }
+        'Menu'{Assert-Installed;Start-Process -FilePath (Join-Path $P.Bundle 'service.bat') -WorkingDirectory $SuiteSystem;$done='Меню открыто'}
+        'Reports'{
+            $dir=if([IO.Directory]::Exists($P.Adaptive)){$P.Adaptive}elseif([IO.Directory]::Exists($P.Saved)){$P.Saved}else{Fail 'NOT_INSTALLED'}
+            Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('"'+$dir+'"');$done='Отчёты открыты'
+        }
     }
-    if($Mode -eq 'Menu' -or $Mode -eq 'Reports' -or $Mode -eq 'Force'){
-        VerifyInstalled
-        if($Mode -eq 'Menu'){Start-Process -FilePath (Join-Path $bundle 'service.bat') -WorkingDirectory $bundle;Say 'RESULT=MENU_OPENED'}
-        elseif($Mode -eq 'Reports'){Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"'+$adaptive+'"');Say 'RESULT=REPORTS_OPENED'}
-        else{InvokeChild $controller '-Mode Force' 900;Say 'RESULT=SCAN_COMMAND_COMPLETED; see LatestReport.json'}
-        exit 0
-    }
-    $gate=[Threading.Mutex]::new($false,'Global\Zapret2AdaptiveSuite-Setup')
-    try{$held=$gate.WaitOne(0)}catch [Threading.AbandonedMutexException]{$held=$true}
-    if(!$held){throw 'Another setup operation is active'}
-    if($Mode -eq 'Test'){
-        $mf=VerifyPackage $source;$qa=Join-Path $env:ProgramFiles ('Zapret2Suite-QA-'+[guid]::NewGuid().ToString('N'))
-        CreateProtected $qa
-        try{CopyPackage $source $qa $mf;PrepareAt $qa;Say 'RESULT=PACKAGE_DRY_RUN_PASS; live service and reboot NOT tested'}
-        finally{NoLink $qa;if($qa -notlike (Join-Path $env:ProgramFiles 'Zapret2Suite-QA-*')){throw 'QA cleanup guard'};[void]@(TreeFiles $qa);Remove-Item -LiteralPath $qa -Recurse -Force}
-        exit 0
-    }
-    if($Mode -eq 'Remove'){
-        AssertProtected $root;$receipt=ReadJson $receiptPath
-        if($receipt.Product -ne 'Zapret2AdaptiveSuite' -or $receipt.Root -ne $root -or $receipt.UserSid -ne $id.User.Value){throw 'Installation receipt ownership mismatch'}
-        LockBundle
-        if(Test-Path -LiteralPath (Join-Path $adaptive 'Recovery.json')){throw 'Recovery is pending; no removal performed'}
-        foreach($name in $taskNames){$t=OwnedTask $name;if($t -and $t.State -eq 'Running'){throw 'Scheduled task is still running'}}
-        $null=OwnedService
-        SaveReceipt 'Removing'
-        foreach($name in $taskNames){if(OwnedTask $name){Disable-ScheduledTask -TaskName $name -TaskPath '\'|Out-Null;Unregister-ScheduledTask -TaskName $name -TaskPath '\' -Confirm:$false}}
-        RemoveService;RemoveOwnedLinks;SaveReceipt 'Uninstalled'
-        Say 'RESULT=UNINSTALLED; files and reports retained; unrelated WinDivert drivers not stopped';exit 0
-    }
-    if(Test-Path -LiteralPath $root){AssertProtected $root;$r=ReadJson $receiptPath;if($r.Status -eq 'Installed'){VerifyInstalled;Say 'RESULT=ALREADY_INSTALLED';exit 0};throw 'Previous or incomplete suite directory exists; use Remove or archive after reviewing the receipt'}
-    $mf=VerifyPackage $source;Say ('PACKAGE_VERIFIED='+@($mf.Files).Count)
-    if(ServiceSnapshot){throw 'EXISTING_WINWS2_SERVICE: this installer does not overwrite or migrate an existing independent installation'}
-    if(@(Get-CimInstance Win32_Process -Filter "Name='winws2.exe' OR Name='winws.exe'").Count -or @(Get-CimInstance Win32_SystemDriver -Filter "Name LIKE 'WinDivert%'"|Where-Object State -ne 'Stopped').Count){throw 'Another packet engine or WinDivert driver is active'}
-    if(@(Get-ScheduledTask|Where-Object {$_.TaskName -like 'Zapret2-AutoProfile*' -or $_.TaskName -like 'Zapret2Suite-*' -or $_.TaskName -like 'Zapret2Next-Telegram-*'}).Count){throw 'Existing Zapret2 scheduled tasks detected'}
-    foreach($x in LinkSpecs){if(Test-Path -LiteralPath $x.Path){throw "Existing shortcut: $($x.Path)"}}
-    if(Test-Path -LiteralPath $userRoot){NoLink $userRoot;if(!(Test-Path -LiteralPath $userPackage)){throw 'Unexpected existing user directory'};$null=VerifyPackage $userPackage;if((Hash (Join-Path $userPackage 'PackageManifest.json')) -ne (Hash (Join-Path $source 'PackageManifest.json'))){throw 'Different user package exists'}}else{[void][IO.Directory]::CreateDirectory($userPackage);CopyPackage $source $userPackage $mf}
-    CreateProtected $root;$createdRoot=$true
-    $receipt=[pscustomobject]@{Product='Zapret2AdaptiveSuite';Version='2.4-portable';Root=$root;UserSid=$id.User.Value;UserPackage=$userPackage;Status='Installing';UpdatedUtc=[DateTime]::UtcNow.ToString('o')}
-    SaveReceipt 'Installing'
-    # Receipt is not a package file; copy/verify the payload before adding generated state.
-    foreach($f in $mf.Files){$rel=ValidateRelative $f.Path;$p=Join-Path $root $rel;[void][IO.Directory]::CreateDirectory((Split-Path -Parent $p));[IO.File]::Copy((Join-Path $source $rel),$p,$false);if((Hash $p) -ne $f.Hash){throw "Installed file mismatch: $rel"}}
-    [IO.File]::Copy((Join-Path $source 'PackageManifest.json'),(Join-Path $root 'PackageManifest.json'),$false)
-    Say 'Preparing and validating 24 profiles at the final installation path'
-    PrepareAt $root
-    $m=ReadJson (Join-Path $adaptive 'Manifest.json');$profile=@($m.Profiles|Where-Object Name -eq 'general');if($profile.Count -ne 1){throw 'Initial profile unavailable'}
-    $config=Join-Path (Join-Path $adaptive 'Profiles') $profile[0].File
-    if((Hash $config) -ne $profile[0].Hash){throw 'Initial profile hash mismatch'}
-    [IO.File]::Copy($config,$active,$false)
-    if(ServiceSnapshot){throw 'Service appeared during preparation'}
-    Say 'Registering the background Windows service'
-    $null=New-Service -Name winws2 -BinaryPathName $image -DisplayName 'Zapret 2 NEXT (Adaptive Suite)' -Description 'Zapret2 Adaptive Suite service' -StartupType Manual
-    $createdService=$true
-    Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\winws2' -Name Zapret2NextStrategy -Value 'general' -Type String
-    $s=OwnedService;if(!$s){throw 'Service registration not verified'}
-    $sc=Get-Service winws2;$sc.Start();$sc.WaitForStatus('Running',[TimeSpan]::FromSeconds(30));$sc.Dispose()
-    Start-Sleep -Seconds 3;if((OwnedService).State -ne 'Running'){throw 'Service failed after startup'}
-    & "$env:WINDIR\System32\sc.exe" failure winws2 reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
-    if($LASTEXITCODE -ne 0){throw 'Service recovery configuration failed'}
-    Set-Service winws2 -StartupType Automatic
-    AddTask $taskNames[1] Recover 2 'PT10S';AddTask $taskNames[0] Run 15 'PT20S'
-    AddLinks
-    SaveReceipt 'Installed';VerifyInstalled
-    Say 'INSTALLATION_VERIFIED; first network scan requested'
-    try{Start-ScheduledTask -TaskName $taskNames[0] -TaskPath '\'}catch{Say ('FIRST_SCAN_NOT_STARTED='+$_.Exception.Message);Say 'RESULT=INSTALLED_SCAN_PENDING';exit 0}
-    Say 'RESULT=INSTALLED; HTTPS and application availability depend on network; inspect reports'
-    exit 0
+    if($done){Write-Host ('@DONE '+$done)}
 }catch{
-    Say ('ERROR='+$_.Exception.Message)
-    if($createdRoot){
-        $rollbackErrors=@()
-        foreach($name in $createdTasks){try{if(OwnedTask $name){Disable-ScheduledTask -TaskName $name -TaskPath '\'|Out-Null;Unregister-ScheduledTask -TaskName $name -TaskPath '\' -Confirm:$false}}catch{$rollbackErrors+=@($_.Exception.Message)}}
-        foreach($p in $createdLinks){try{if(Test-Path -LiteralPath $p){Remove-Item -LiteralPath $p -Force}}catch{$rollbackErrors+=@($_.Exception.Message)}}
-        if($createdService){try{RemoveService}catch{$rollbackErrors+=@($_.Exception.Message)}}
-        if($receipt){try{SaveReceipt $(if($rollbackErrors.Count){'RollbackPartial'}else{'RolledBack'})}catch{$rollbackErrors+=@($_.Exception.Message)}}
-        Say ('ROLLBACK_ERRORS='+$rollbackErrors.Count);foreach($e in $rollbackErrors){Say $e}
-    }
-    Say 'RESULT=FAILED_OR_BLOCKED';exit 1
-}finally{
-    if($bundleGate){if($bundleHeld){$bundleGate.ReleaseMutex()};$bundleGate.Dispose()}
-    if($gate){if($held){$gate.ReleaseMutex()};$gate.Dispose()}
-    Write-Output 'MEGASCRIPT_COMPLETE'
-}
+    $exit=1;$x=Explain $_.Exception.Message
+    Write-Host ('@FAIL '+$x.Code+'|'+$x.Title+'|'+$x.Advice)
+    if($x.Detail){Say $x.Detail}
+    if($x.Code -eq 'UNEXPECTED'){Say $_.ScriptStackTrace}
+}finally{Exit-Gate $gate;Exit-Gate $setup}
+exit $exit
