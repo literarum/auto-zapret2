@@ -57,7 +57,12 @@ switch($Scenario){
     Run Disable;Check 'off' ($code -eq 0 -and (Svc).State -eq 'Stopped' -and (Svc).StartMode -eq 'Disabled')
     Run Status;Check 'status: off' (Has 'primary=Enable')
     Run Enable;Check 'on again' ($code -eq 0 -and (Svc).State -eq 'Running')
-    Run Remove;Check 'removed' ($code -eq 0 -and !(Svc) -and !(Get-ScheduledTask Zapret2Suite-* -ErrorAction SilentlyContinue))
+    # Удаление из окна установленной копии: Windows не даёт стереть запущенный файл
+    $ui=Start-Process "$root\Launcher.exe" -PassThru;Start-Sleep 6
+    Run Remove @('-HostPid',"$($ui.Id)") $root;Check 'window survived removal' (!$ui.HasExited)
+    Check 'removed' ($code -eq 0 -and !(Svc) -and !(Get-ScheduledTask Zapret2Suite-* -ErrorAction SilentlyContinue))
+    $ui.Kill();for($i=0;$i -lt 20 -and (Test-Path "$env:WINDIR\Temp\Zapret2Suite-*");$i++){Start-Sleep 1}
+    Check 'moved launcher cleaned up' (!(Test-Path "$env:WINDIR\Temp\Zapret2Suite-*"))
     Check 'driver unloaded' (!(Driver))
     Check 'only Saved and receipt remain' ((@(Get-ChildItem $root|Select-Object -ExpandProperty Name) -join ',') -eq 'Saved,InstallReceipt.json')
     Check 'no leftovers' (!(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Zapret2.lnk") -and !(Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Zapret2AdaptiveSuite))
@@ -107,8 +112,11 @@ switch($Scenario){
 'rollback'{
     Run Install;Check 'clean install' ($code -eq 0 -and (Has '@DONE'))
     Set-Content "$root\Zapret2\utils\game_filter.mode" 'all'
-    Run Install @() $root;Check 'repair from installed copy' ($code -eq 0 -and (Svc).State -eq 'Running')
+    $ui=Start-Process "$root\Launcher.exe" -PassThru;Start-Sleep 6
+    Run Install @('-HostPid',"$($ui.Id)") $root;Check 'repair from open installed window' (!$ui.HasExited -and (Test-Path "$root\Launcher.exe") -and $code -eq 0 -and (Svc).State -eq 'Running')
     Check 'settings survive repair' ((Get-Content "$root\Zapret2\utils\game_filter.mode" -Raw).Trim() -eq 'all')
+
+    $ui.Kill()
 
     # Сбой посреди обновления: испорченный файл в новом комплекте -> старая версия продолжает работать
     $broken="$env:RUNNER_TEMP\broken";Copy-Item $Package $broken -Recurse
@@ -130,4 +138,4 @@ switch($Scenario){
     Stop-Service winws2;& sc.exe delete winws2|Out-Null
 }
 }
-Write-Host "failed=$bad";if($bad){exit 1}
+Write-Host "failed=$bad";if($bad){exit 1};exit 0
