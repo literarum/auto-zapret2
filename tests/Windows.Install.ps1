@@ -4,7 +4,7 @@ param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][ValidateSet(
 $ErrorActionPreference='Continue'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'Только для CI'}
 $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
-$root="$env:ProgramFiles\Zapret2AdaptiveSuite";$script:bad=0;$script:out=@()
+$root="$env:ProgramFiles\Zapret2AdaptiveSuite";$script:bad=0;$script:out=@();$repo="$(Split-Path -Parent $PSScriptRoot)\package"   # без метки «из интернета»
 function Run([string]$Mode,[string[]]$Extra=@(),[string]$From=$Package){
     Write-Host "::group::$Mode $Extra";$t=[Diagnostics.Stopwatch]::StartNew()
     $script:out=@(& $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$From\Install.ps1" -Mode $Mode @Extra 2>&1|ForEach-Object {"$_"});$script:code=$LASTEXITCODE
@@ -19,6 +19,14 @@ function Driver{@(Get-CimInstance Win32_SystemDriver -Filter "Name LIKE 'WinDive
 Get-ChildItem -LiteralPath $Package -Recurse -File|ForEach-Object {Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"}
 Set-Content -LiteralPath "$Package\desktop.ini" -Value 'x'
 
+function Show-Checks{
+    $r=Get-Content "$root\Adaptive\LatestReport.json" -Raw -Encoding UTF8|ConvertFrom-Json
+    Write-Host "result=$($r.Result) $($r.Strategy) $($r.Passed)/$($r.Total)";$r.Baseline.Checks|Format-Table Name,OK,Http,Exit,Status,DnsMs,TcpMs,TlsMs,Ms -AutoSize|Out-String -Width 160|Write-Host
+}
+Write-Host '::group::raw curl, no zapret'
+foreach($u in 'https://example.com/','https://discord.com/','https://www.youtube.com/','https://www.microsoft.com/'){& curl.exe -q --noproxy '*' -sS --head --http1.1 --max-time 6 -o NUL -w "$u %{http_code} %{time_total}`n" $u}
+& curl.exe --version;Write-Host '::endgroup::'
+
 switch($Scenario){
 'basic'{
     Run Status;Check 'status: not installed' ($code -eq 0 -and (Has 'installed=0') -and (Has 'primary=Install'))
@@ -28,6 +36,7 @@ switch($Scenario){
     Check 'QA folder removed' (!(Test-Path "$env:ProgramFiles\Zapret2Suite-QA-*"))
 
     Run Install;Check 'clean install' ($code -eq 0 -and (Has '@DONE'))
+    Show-Checks
     $s=Svc;Check 'service running and automatic' ($s.State -eq 'Running' -and $s.StartMode -eq 'Auto')
     Check 'driver loaded' (Driver)
     Check 'no internet mark in installed scripts' (!(Get-Item "$root\Adaptive\Controller.ps1" -Stream Zone.Identifier -ErrorAction SilentlyContinue))
@@ -58,8 +67,8 @@ switch($Scenario){
 'upgrade'{
     Write-Host '::group::legacy 2.4 install state'
     # 2.4 не ставится на сервер без интерактивного входа; воспроизводим её след: папка, квитанция, служба.
-    . "$Package\Adaptive\Engine.ps1"
-    New-ProtectedDirectory $root;Copy-Item "$Package\*" $root -Recurse
+    . "$repo\Adaptive\Engine.ps1"
+    New-ProtectedDirectory $root;Copy-Item "$repo\*" $root -Recurse
     [void](New-Item "$root\Zapret2\runtime" -ItemType Directory -Force)
     Set-Content "$root\InstallReceipt.json" (@{Product='Zapret2AdaptiveSuite';Version='2.4-portable';Root=$root;UserSid='x';UserPackage='x';Status='Installed'}|ConvertTo-Json)
     Add-Content "$root\Zapret2\lists\list-general-user.txt" "`r`nmy-site.example"
@@ -103,7 +112,7 @@ switch($Scenario){
 
     # Сбой посреди обновления: испорченный файл в новом комплекте -> старая версия продолжает работать
     $broken="$env:RUNNER_TEMP\broken";Copy-Item $Package $broken -Recurse
-    Set-Content "$broken\Zapret2\presets\general.txt.in" '[TCP_HTTP]';. "$Package\Adaptive\Engine.ps1"
+    Set-Content "$broken\Zapret2\presets\general.txt.in" '[TCP_HTTP]';. "$repo\Adaptive\Engine.ps1"
     $m=Read-Json "$broken\PackageManifest.json";@($m.Files|Where-Object Path -eq 'Zapret2\presets\general.txt.in')[0].Hash=Get-Sha "$broken\Zapret2\presets\general.txt.in";Write-Json "$broken\PackageManifest.json" $m
     Run Install @() $broken;Check 'failed update reported' ($code -eq 1 -and (Has '@FAIL PROFILES'))
     Check 'previous version restored' ((Svc).State -eq 'Running' -and !(Test-Path "$root.old") -and (Get-ScheduledTask Zapret2Suite-AutoProfile).State -ne 'Disabled')
@@ -112,7 +121,7 @@ switch($Scenario){
 }
 'foreign'{
     # Чужая служба: отказ без согласия, отключение с согласием, возврат при удалении
-    $foreign="$env:RUNNER_TEMP\foreign";Copy-Item "$Package\Zapret2" $foreign -Recurse
+    $foreign="$env:RUNNER_TEMP\foreign";Copy-Item "$repo\Zapret2" $foreign -Recurse
     & "$foreign\utils\render-config.ps1" -Preset general -Output "$foreign\runtime\service.txt"|Out-Null
     $img="`"$foreign\bin\winws2.exe`" @`"$foreign\runtime\service.txt`"";$null=New-Service winws2 -BinaryPathName $img -StartupType Automatic;Start-Service winws2
     Run Install;Check 'conflict needs consent' ((Has '@FAIL CONFLICT') -and (Has '@SET conflict=') -and (Svc).State -eq 'Running' -and (Svc).PathName -eq $img)
