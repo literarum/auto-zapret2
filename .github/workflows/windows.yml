@@ -5,17 +5,17 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    shell: powershell
 jobs:
-  package:
+  logic:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    defaults:
-      run:
-        shell: powershell
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Logic tests (Windows PowerShell 5.1)
@@ -26,8 +26,17 @@ jobs:
           exit $LASTEXITCODE
       - name: Launcher window
         run: .\tests\Launcher.Ui.ps1 -Package "$PWD\package"
-      - name: Install, scan, break, update, remove
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        scenario: [basic, upgrade, scan, rollback, foreign]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: ${{ matrix.scenario }}
         run: |
           $pkg="$env:RUNNER_TEMP\Мой комплект (1)"; Copy-Item package $pkg -Recurse
-          $old="$env:RUNNER_TEMP\old24"; Copy-Item package $old -Recurse
-          .\tests\Windows.Install.ps1 -Package $pkg -OldPackage $old
+          .\tests\Windows.Install.ps1 -Package $pkg -Scenario ${{ matrix.scenario }}

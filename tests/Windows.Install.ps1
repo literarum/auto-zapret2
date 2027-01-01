@@ -1,6 +1,6 @@
 ﻿# Сквозной тест на НАСТОЯЩЕЙ Windows: реально ставит службу, драйвер и задания, затем удаляет.
 # Только для одноразовых машин (CI). На рабочем компьютере не запускать.
-param([Parameter(Mandatory)][string]$Package,[string]$OldPackage)
+param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][ValidateSet('basic','upgrade','scan','rollback','foreign')][string]$Scenario)
 $ErrorActionPreference='Continue'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'Только для CI'}
 $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -19,17 +19,47 @@ function Driver{@(Get-CimInstance Win32_SystemDriver -Filter "Name LIKE 'WinDive
 Get-ChildItem -LiteralPath $Package -Recurse -File|ForEach-Object {Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"}
 Set-Content -LiteralPath "$Package\desktop.ini" -Value 'x'
 
-Run Status;Check 'status: not installed' ($code -eq 0 -and (Has 'installed=0') -and (Has 'primary=Install'))
-Check 'cyrillic output intact' (Has 'Не установлено')
-Run Check;Check 'package check, extra desktop.ini tolerated' ($code -eq 0)
-Run Test;Check 'dry run of all strategies' ($code -eq 0 -and (Has 'стратегий: 24'))
-Check 'QA folder removed' (!(Test-Path "$env:ProgramFiles\Zapret2Suite-QA-*"))
+switch($Scenario){
+'basic'{
+    Run Status;Check 'status: not installed' ($code -eq 0 -and (Has 'installed=0') -and (Has 'primary=Install'))
+    Check 'cyrillic output intact' (Has 'Не установлено')
+    Run Check;Check 'package check, extra desktop.ini tolerated' ($code -eq 0)
+    Run Test;Check 'dry run of all strategies' ($code -eq 0 -and (Has 'стратегий: 24'))
+    Check 'QA folder removed' (!(Test-Path "$env:ProgramFiles\Zapret2Suite-QA-*"))
 
-if($OldPackage){
+    Run Install;Check 'clean install' ($code -eq 0 -and (Has '@DONE'))
+    $s=Svc;Check 'service running and automatic' ($s.State -eq 'Running' -and $s.StartMode -eq 'Auto')
+    Check 'driver loaded' (Driver)
+    Check 'no internet mark in installed scripts' (!(Get-Item "$root\Adaptive\Controller.ps1" -Stream Zone.Identifier -ErrorAction SilentlyContinue))
+    Check 'network trigger' ((Export-ScheduledTask Zapret2Suite-AutoProfile) -match 'EventID=10000')
+    Check 'report written' (Test-Path "$root\Adaptive\LatestReport.json")
+    Check 'apps list entry' (Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Zapret2AdaptiveSuite)
+    Check 'start menu shortcut' (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Zapret2.lnk")
+    Run Status;Check 'status: on' ((Has 'color=green') -and (Has 'primary=Disable'))
+    $r=Start-Process "$root\Launcher.exe" '--self-test' -Wait -PassThru;Check 'launcher self-test' ($r.ExitCode -eq 0)
+
+    # Задание SYSTEM реально выполняется
+    $before=(Get-Item "$root\Adaptive\LatestReport.json").LastWriteTimeUtc
+    Start-ScheduledTask Zapret2Suite-AutoProfile
+    for($i=0;$i -lt 60;$i++){Start-Sleep 1;if((Get-ScheduledTask Zapret2Suite-AutoProfile).State -eq 'Ready' -and (Get-Item "$root\Adaptive\LatestReport.json").LastWriteTimeUtc -gt $before){break}}
+    Check 'SYSTEM task ran' ((Get-ScheduledTaskInfo Zapret2Suite-AutoProfile).LastTaskResult -eq 0 -and (Get-Item "$root\Adaptive\LatestReport.json").LastWriteTimeUtc -gt $before)
+    Get-Content "$root\Adaptive\Controller.log" -Encoding UTF8 -Tail 12
+
+    Run Disable;Check 'off' ($code -eq 0 -and (Svc).State -eq 'Stopped' -and (Svc).StartMode -eq 'Disabled')
+    Run Status;Check 'status: off' (Has 'primary=Enable')
+    Run Enable;Check 'on again' ($code -eq 0 -and (Svc).State -eq 'Running')
+    Run Remove;Check 'removed' ($code -eq 0 -and !(Svc) -and !(Get-ScheduledTask Zapret2Suite-* -ErrorAction SilentlyContinue))
+    Check 'driver unloaded' (!(Driver))
+    Check 'only Saved and receipt remain' ((@(Get-ChildItem $root|Select-Object -ExpandProperty Name) -join ',') -eq 'Saved,InstallReceipt.json')
+    Check 'no leftovers' (!(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Zapret2.lnk") -and !(Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Zapret2AdaptiveSuite))
+
+    Run Install;Check 'reinstall after removal' ($code -eq 0 -and (Svc).State -eq 'Running')
+}
+'upgrade'{
     Write-Host '::group::legacy 2.4 install state'
     # 2.4 не ставится на сервер без интерактивного входа; воспроизводим её след: папка, квитанция, служба.
     . "$Package\Adaptive\Engine.ps1"
-    New-ProtectedDirectory $root;Copy-Item "$OldPackage\*" $root -Recurse
+    New-ProtectedDirectory $root;Copy-Item "$Package\*" $root -Recurse
     [void](New-Item "$root\Zapret2\runtime" -ItemType Directory -Force)
     Set-Content "$root\InstallReceipt.json" (@{Product='Zapret2AdaptiveSuite';Version='2.4-portable';Root=$root;UserSid='x';UserPackage='x';Status='Installed'}|ConvertTo-Json)
     Add-Content "$root\Zapret2\lists\list-general-user.txt" "`r`nmy-site.example"
@@ -44,72 +74,51 @@ if($OldPackage){
     Check 'mode is in generated config' ((Get-Content "$root\Zapret2\runtime\service.txt" -Raw) -match '# Game filter: tcp')
     Run Remove;Check 'remove after upgrade' ($code -eq 0)
 }
+'scan'{
+    Run Install;Check 'clean install' ($code -eq 0 -and (Has '@DONE'))
+    # Раньше смена настройки навсегда останавливала контроллер
+    Set-Content "$root\Zapret2\utils\game_filter.mode" 'all'
+    & $ps -NoProfile -ExecutionPolicy Bypass -File "$root\Adaptive\Controller.ps1" -Mode Run;Check 'settings change accepted' ($LASTEXITCODE -eq 0)
+    Check 'new settings active' ((Get-Content "$root\Zapret2\runtime\service.txt" -Raw) -match '# Game filter: all')
 
-Run Install;Check 'clean install' ($code -eq 0 -and (Has '@DONE'))
-$s=Svc;Check 'service running and automatic' ($s.State -eq 'Running' -and $s.StartMode -eq 'Auto')
-Check 'driver loaded' (Driver)
-Check 'no internet mark in installed scripts' (!(Get-Item "$root\Adaptive\Controller.ps1" -Stream Zone.Identifier -ErrorAction SilentlyContinue))
-Check 'network trigger' ((Export-ScheduledTask Zapret2Suite-AutoProfile) -match 'EventID=10000')
-Check 'report written' (Test-Path "$root\Adaptive\LatestReport.json")
-Check 'apps list entry' (Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Zapret2AdaptiveSuite)
-Check 'start menu shortcut' (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Zapret2.lnk")
-Run Status;Check 'status: on' ((Has 'color=green') -and (Has 'primary=Disable'))
-$r=Start-Process "$root\Launcher.exe" '--self-test' -Wait -PassThru;Check 'launcher self-test' ($r.ExitCode -eq 0)
+    # Прерванный подбор: пробный профиль + журнал
+    . "$root\Adaptive\Engine.ps1";$P=Get-SuitePaths $root;$orig=Get-Strategy;$h=Get-Sha $P.Active
+    Write-Atomic $P.Backup ([IO.File]::ReadAllBytes($P.Active));Write-Json $P.Journal ([pscustomobject]@{Schema=1;Hash=$h;Strategy=$orig})
+    $other=@((Read-Json $P.Manifest).Profiles|Where-Object Name -ne $orig)[0];Set-ActiveConfig $P ([IO.File]::ReadAllBytes("$($P.Profiles)\$($other.File)")) $other.Name
+    & $ps -NoProfile -ExecutionPolicy Bypass -File $P.Controller -Mode Recover
+    Check 'interrupted scan recovered' ((Get-Strategy) -eq $orig -and (Get-Sha $P.Active) -eq $h -and !(Test-Path $P.Journal) -and (Svc).State -eq 'Running')
+    # Служба пропала
+    Stop-Service winws2;& sc.exe delete winws2|Out-Null
+    & $ps -NoProfile -ExecutionPolicy Bypass -File $P.Controller -Mode Recover;Check 'missing service healed' ((Svc).State -eq 'Running')
 
-# Задание SYSTEM реально выполняется
-$before=(Get-Item "$root\Adaptive\LatestReport.json").LastWriteTimeUtc
-Start-ScheduledTask Zapret2Suite-AutoProfile
-for($i=0;$i -lt 60;$i++){Start-Sleep 1;if((Get-ScheduledTask Zapret2Suite-AutoProfile).State -eq 'Ready' -and (Get-Item "$root\Adaptive\LatestReport.json").LastWriteTimeUtc -gt $before){break}}
-Check 'SYSTEM task ran' ((Get-ScheduledTaskInfo Zapret2Suite-AutoProfile).LastTaskResult -eq 0 -and (Get-Item "$root\Adaptive\LatestReport.json").LastWriteTimeUtc -gt $before)
-Get-Content "$root\Adaptive\Controller.log" -Encoding UTF8 -Tail 12
+    Run Force;Check 'full scan' ($code -eq 0 -and (Test-Path $P.FullReport))
+    $full=Read-Json $P.FullReport;Check 'all strategies measured' (@($full.Results).Count -eq 24);Write-Host "result=$($full.Result) strategy=$($full.Strategy) $($full.Passed)/$($full.Total)"
+    Check 'service alive after scan' ((Svc).State -eq 'Running' -and !(Test-Path $P.Journal))
+}
+'rollback'{
+    Run Install;Check 'clean install' ($code -eq 0 -and (Has '@DONE'))
+    Set-Content "$root\Zapret2\utils\game_filter.mode" 'all'
+    Run Install @() $root;Check 'repair from installed copy' ($code -eq 0 -and (Svc).State -eq 'Running')
+    Check 'settings survive repair' ((Get-Content "$root\Zapret2\utils\game_filter.mode" -Raw).Trim() -eq 'all')
 
-# Раньше смена настройки навсегда останавливала контроллер
-Set-Content "$root\Zapret2\utils\game_filter.mode" 'all'
-& $ps -NoProfile -ExecutionPolicy Bypass -File "$root\Adaptive\Controller.ps1" -Mode Run;Check 'settings change accepted' ($LASTEXITCODE -eq 0)
-Check 'new settings active' ((Get-Content "$root\Zapret2\runtime\service.txt" -Raw) -match '# Game filter: all')
-
-# Прерванный подбор: пробный профиль + журнал
-. "$root\Adaptive\Engine.ps1";$P=Get-SuitePaths $root;$orig=Get-Strategy;$h=Get-Sha $P.Active
-Write-Atomic $P.Backup ([IO.File]::ReadAllBytes($P.Active));Write-Json $P.Journal ([pscustomobject]@{Schema=1;Hash=$h;Strategy=$orig})
-$other=@((Read-Json $P.Manifest).Profiles|Where-Object Name -ne $orig)[0];Set-ActiveConfig $P ([IO.File]::ReadAllBytes("$($P.Profiles)\$($other.File)")) $other.Name
-& $ps -NoProfile -ExecutionPolicy Bypass -File $P.Controller -Mode Recover
-Check 'interrupted scan recovered' ((Get-Strategy) -eq $orig -and (Get-Sha $P.Active) -eq $h -and !(Test-Path $P.Journal) -and (Svc).State -eq 'Running')
-# Служба пропала
-Stop-Service winws2;& sc.exe delete winws2|Out-Null
-& $ps -NoProfile -ExecutionPolicy Bypass -File $P.Controller -Mode Recover;Check 'missing service healed' ((Svc).State -eq 'Running')
-
-Run Force;Check 'full scan' ($code -eq 0 -and (Test-Path $P.FullReport))
-$full=Read-Json $P.FullReport;Check 'all strategies measured' (@($full.Results).Count -eq 24);Write-Host "result=$($full.Result) strategy=$($full.Strategy) $($full.Passed)/$($full.Total)"
-Check 'service alive after scan' ((Svc).State -eq 'Running' -and !(Test-Path $P.Journal))
-
-Run Disable;Check 'off' ($code -eq 0 -and (Svc).State -eq 'Stopped' -and (Svc).StartMode -eq 'Disabled')
-Run Status;Check 'status: off' (Has 'primary=Enable')
-Run Enable;Check 'on again' ($code -eq 0 -and (Svc).State -eq 'Running')
-Run Install @() $root;Check 'repair from installed copy' ($code -eq 0 -and (Svc).State -eq 'Running')
-Check 'settings survive repair' ((Get-Content "$root\Zapret2\utils\game_filter.mode" -Raw).Trim() -eq 'all')
-
-# Сбой посреди обновления: испорченный файл в новом комплекте -> старая версия продолжает работать
-$broken="$env:RUNNER_TEMP\broken";Copy-Item $Package $broken -Recurse
-Set-Content "$broken\Zapret2\presets\general.txt.in" '[TCP_HTTP]';. "$Package\Adaptive\Engine.ps1"
-$m=Read-Json "$broken\PackageManifest.json";@($m.Files|Where-Object Path -eq 'Zapret2\presets\general.txt.in')[0].Hash=Get-Sha "$broken\Zapret2\presets\general.txt.in";Write-Json "$broken\PackageManifest.json" $m
-Run Install @() $broken;Check 'failed update reported' ($code -eq 1 -and (Has '@FAIL PROFILES'))
-Check 'previous version restored' ((Svc).State -eq 'Running' -and !(Test-Path "$root.old") -and (Get-ScheduledTask Zapret2Suite-AutoProfile).State -ne 'Disabled')
-Run Check;Check 'restored version intact' ($code -eq 0)
-Set-Content "$broken\Zapret2\bin\winws2.exe" 'x';Run Install @() $broken;Check 'damaged package refused' (Has '@FAIL PACKAGE_DAMAGED')
-
-Run Remove;Check 'removed' ($code -eq 0 -and !(Svc) -and !(Get-ScheduledTask Zapret2Suite-* -ErrorAction SilentlyContinue))
-Check 'driver unloaded' (!(Driver))
-Check 'only Saved and receipt remain' ((@(Get-ChildItem $root|Select-Object -ExpandProperty Name) -join ',') -eq 'Saved,InstallReceipt.json')
-Check 'no leftovers' (!(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Zapret2.lnk") -and !(Test-Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Zapret2AdaptiveSuite))
-
-# Чужая служба: отказ без согласия, отключение с согласием, возврат при удалении
-$foreign="$env:RUNNER_TEMP\foreign";Copy-Item "$Package\Zapret2" $foreign -Recurse
-& "$foreign\utils\render-config.ps1" -Preset general -Output "$foreign\runtime\service.txt"|Out-Null
-$img="`"$foreign\bin\winws2.exe`" @`"$foreign\runtime\service.txt`"";$null=New-Service winws2 -BinaryPathName $img -StartupType Automatic;Start-Service winws2
-Run Install;Check 'conflict needs consent' ((Has '@FAIL CONFLICT') -and (Has '@SET conflict=') -and (Svc).State -eq 'Running' -and (Svc).PathName -eq $img)
-Run Install @('-TakeOver');Check 'takeover' ($code -eq 0 -and (Svc).PathName -like "*$root*" -and (Svc).State -eq 'Running')
-Check 'saved settings returned on reinstall' ((Get-Content "$root\Zapret2\utils\game_filter.mode" -Raw).Trim() -eq 'all')
-Run Remove;Check 'foreign service returned' ((Svc).PathName -eq $img -and (Svc).State -eq 'Running')
-Stop-Service winws2;& sc.exe delete winws2|Out-Null
-
+    # Сбой посреди обновления: испорченный файл в новом комплекте -> старая версия продолжает работать
+    $broken="$env:RUNNER_TEMP\broken";Copy-Item $Package $broken -Recurse
+    Set-Content "$broken\Zapret2\presets\general.txt.in" '[TCP_HTTP]';. "$Package\Adaptive\Engine.ps1"
+    $m=Read-Json "$broken\PackageManifest.json";@($m.Files|Where-Object Path -eq 'Zapret2\presets\general.txt.in')[0].Hash=Get-Sha "$broken\Zapret2\presets\general.txt.in";Write-Json "$broken\PackageManifest.json" $m
+    Run Install @() $broken;Check 'failed update reported' ($code -eq 1 -and (Has '@FAIL PROFILES'))
+    Check 'previous version restored' ((Svc).State -eq 'Running' -and !(Test-Path "$root.old") -and (Get-ScheduledTask Zapret2Suite-AutoProfile).State -ne 'Disabled')
+    Run Check;Check 'restored version intact' ($code -eq 0)
+    Set-Content "$broken\Zapret2\bin\winws2.exe" 'x';Run Install @() $broken;Check 'damaged package refused' (Has '@FAIL PACKAGE_DAMAGED')
+}
+'foreign'{
+    # Чужая служба: отказ без согласия, отключение с согласием, возврат при удалении
+    $foreign="$env:RUNNER_TEMP\foreign";Copy-Item "$Package\Zapret2" $foreign -Recurse
+    & "$foreign\utils\render-config.ps1" -Preset general -Output "$foreign\runtime\service.txt"|Out-Null
+    $img="`"$foreign\bin\winws2.exe`" @`"$foreign\runtime\service.txt`"";$null=New-Service winws2 -BinaryPathName $img -StartupType Automatic;Start-Service winws2
+    Run Install;Check 'conflict needs consent' ((Has '@FAIL CONFLICT') -and (Has '@SET conflict=') -and (Svc).State -eq 'Running' -and (Svc).PathName -eq $img)
+    Run Install @('-TakeOver');Check 'takeover' ($code -eq 0 -and (Svc).PathName -like "*$root*" -and (Svc).State -eq 'Running')
+    Run Remove;Check 'foreign service returned' ((Svc).PathName -eq $img -and (Svc).State -eq 'Running')
+    Stop-Service winws2;& sc.exe delete winws2|Out-Null
+}
+}
 Write-Host "failed=$bad";if($bad){exit 1}

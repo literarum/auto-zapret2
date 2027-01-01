@@ -77,7 +77,7 @@ sealed class PanelWindow : Form {
     readonly ProgressBar bar = new ProgressBar();
     readonly TextBox log = new TextBox();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
-    readonly ToolStripMenuItem remove;
+    readonly ToolStripMenuItem repair, remove;
     readonly Dictionary<string, string> state = new Dictionary<string, string>();
     readonly List<Button> buttons = new List<Button>();
     readonly string autoMode;
@@ -127,7 +127,7 @@ sealed class PanelWindow : Form {
         Controls.Add(root);
 
         Item("Проверить целостность", "Check"); Item("Полный тест (без изменений в системе)", "Test"); Item("Расширенное меню Zapret2", "Menu"); Item("Открыть отчёты", "Reports");
-        menu.Items.Add(new ToolStripSeparator()); Item("Переустановить или исправить", "Install"); remove = Item("Удалить…", "Remove");
+        menu.Items.Add(new ToolStripSeparator()); repair = Item("Переустановить или исправить", "Install"); remove = Item("Удалить…", "Remove");
         ResumeLayout();
 
         FormClosing += delegate(object o, FormClosingEventArgs e) {
@@ -183,7 +183,7 @@ sealed class PanelWindow : Form {
         bool quiet = action == "Disable";   // выключение - не главное действие
         primary.BackColor = quiet ? Color.FromArgb(232, 232, 237) : Blue; primary.ForeColor = quiet ? Ink : Color.White;
         update.Visible = Get("update", "") == "1" && action != "Install";
-        rescan.Visible = quiet; remove.Visible = Get("removable", "0") == "1";
+        rescan.Visible = quiet && Get("update", "") != "1"; repair.Visible = Get("installed", "0") == "1"; remove.Visible = Get("removable", "0") == "1";
     }
     string Get(string k, string d) { string v; return state.TryGetValue(k, out v) ? v : d; }
 

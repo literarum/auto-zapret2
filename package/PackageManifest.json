@@ -3,7 +3,7 @@
   "Product": "Zapret2AdaptiveSuite",
   "Version": "3.0.0",
   "BundleVersion": "0.4.6",
-  "CreatedUtc": "2027-01-01T15:07:49 UTC",
+  "CreatedUtc": "2027-01-01T15:12:59 UTC",
   "Files": [
     {
       "Path": "Adaptive\\Controller.ps1",
@@ -22,13 +22,13 @@
     },
     {
       "Path": "Launcher.exe",
-      "Hash": "AC10587C521ADD7576115F1967A2DFCED9045EBFB0436B9E3FE4105B696AC764",
+      "Hash": "56352EFD5B603574149BDDED7E3C70AC5AF73D0D0F098AD146DD0DBB0B14495A",
       "Bytes": 23040
     },
     {
       "Path": "README_RU.txt",
-      "Hash": "6FCC8A3BEFE67F5A8A5D9EAB473278207B6690E8962C90C0B4E4CE0586F8C14A",
-      "Bytes": 12
+      "Hash": "1860A4BC30D6EDD1DDCEC464F7B8FA974DE40CC9E2305211977765262BD643A5",
+      "Bytes": 4094
     },
     {
       "Path": "Zapret2\\.service\\hosts",
