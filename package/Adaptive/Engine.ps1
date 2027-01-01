@@ -27,7 +27,6 @@ $SuiteErrors=@{
     PLATFORM=@('Эта версия Windows не поддерживается','Нужна 64-разрядная Windows 10 (1809 или новее) или Windows 11.')
     ARM=@('Компьютер на процессоре ARM','Сетевой драйвер WinDivert существует только для процессоров Intel и AMD.')
     ADMIN=@('Нужны права администратора','Запустите Launcher.exe и нажмите «Да» в запросе Windows.')
-    DOMAIN=@('Это рабочий компьютер организации','Комплект рассчитан на личные компьютеры. Обратитесь к администратору сети.')
     BFE=@('Отключена служба фильтрации Windows','Включите службу «Служба базовой фильтрации» (BFE) и повторите.')
     CURL=@('В Windows нет компонента curl','Установите обновления Windows и повторите.')
     DISK=@('Мало места на системном диске','Освободите не менее 200 МБ и повторите.')
@@ -46,7 +45,7 @@ $SuiteErrors=@{
     NETWORK_CHANGED=@('Во время проверки изменилась сеть','Прежняя стратегия возвращена. Подбор повторится автоматически.')
     UPDATE_NET=@('Не удалось связаться с GitHub','Проверьте интернет и повторите. Установленная версия продолжает работать.')
     UPDATE_DAMAGED=@('Загруженное обновление не прошло проверку','Ничего не изменено. Повторите позже.')
-    OFF=@('Защита выключена','Нажмите «Включить».')
+    OFF=@('Выключено','Нажмите «Включить».')
 }
 function Fail([string]$Code,[string]$Detail=''){throw [InvalidOperationException]::new($(if($Detail){$Code+': '+$Detail}else{$Code}))}
 function Explain([string]$Message){
@@ -54,7 +53,7 @@ function Explain([string]$Message){
         $code=$Matches[1];$detail=[string]$Matches[2]
         return [pscustomobject]@{Code=$code;Title=$SuiteErrors[$code][0];Advice=$SuiteErrors[$code][1];Detail=$detail}
     }
-    [pscustomobject]@{Code='UNEXPECTED';Title='Произошла непредвиденная ошибка';Advice='Подробности записаны в журнале ниже.';Detail=$Message}
+    [pscustomobject]@{Code='UNEXPECTED';Title='Произошла непредвиденная ошибка';Advice='Подробности записаны в журнале: «Ещё» → «Журнал».';Detail=$Message}
 }
 # Протокол Launcher: строки с @ управляют окном, остальные попадают в журнал.
 function Say([string]$Text){Write-Host ('['+(Get-Date -Format 'HH:mm:ss')+'] '+$Text)}
@@ -73,7 +72,7 @@ function Get-SuitePaths([string]$Root){
         Receipt=(Join-Path $Root 'InstallReceipt.json');Package=(Join-Path $Root 'PackageManifest.json')
         Saved=(Join-Path $Root 'Saved');Profiles=(Join-Path $a 'Profiles');Manifest=(Join-Path $a 'Manifest.json')
         State=(Join-Path $a 'State.json');Maintenance=(Join-Path $a 'Maintenance.json');Report=(Join-Path $a 'LatestReport.json');FullReport=(Join-Path $a 'LastFullReport.json')
-        Log=(Join-Path $a 'Controller.log');Journal=(Join-Path $a 'Recovery.json');Backup=(Join-Path $a 'OriginalConfig.bin')
+        Log=(Join-Path $a 'Controller.log');Journal=(Join-Path $a 'Recovery.json');Backup=(Join-Path $a 'OriginalConfig.bin');Spare=(Join-Path $a 'Repair.zip')
     }
 }
 
@@ -186,6 +185,41 @@ function Copy-Package([string]$From,[string]$To,$Package,[switch]$Installed){
     }
     [IO.File]::WriteAllBytes((Join-Path $To 'PackageManifest.json'),[IO.File]::ReadAllBytes((Join-Path $From 'PackageManifest.json')))
 }
+# Запасная копия комплекта внутри установки: из неё восстанавливаются повреждённые файлы.
+function Save-Spare($P){
+    Add-Type -AssemblyName System.IO.Compression
+    $fs=[IO.File]::Create($P.Spare);$z=[IO.Compression.ZipArchive]::new($fs,[IO.Compression.ZipArchiveMode]::Create)
+    try{
+        foreach($f in (Read-Json $P.Package).Files){
+            $x=Join-Path $P.Root $f.Path;if(![IO.File]::Exists($x)){continue}
+            $b=[IO.File]::ReadAllBytes($x)
+            if((Get-BytesHash $b) -ne $f.Hash){continue}
+            $s=$z.CreateEntry($f.Path,[IO.Compression.CompressionLevel]::Fastest).Open();try{$s.Write($b,0,$b.Length)}finally{$s.Dispose()}
+        }
+    }finally{$z.Dispose();$fs.Dispose()}
+}
+function Get-DamagedFiles($P){
+    foreach($f in (Read-Json $P.Package).Files){
+        $x=Join-Path $P.Root $f.Path
+        # Отсутствие файла настройки - тоже настройка, его не возвращаем. Списки нужны всегда.
+        if($f.Path -match $SuiteMutable -and $f.Path -notlike 'Zapret2\lists\*'){continue}
+        if(![IO.File]::Exists($x) -or ($f.Path -notmatch $SuiteMutable -and (Get-Sha $x) -ne $f.Hash)){$f}
+    }
+}
+function Restore-Files($P,$Files){
+    if(![IO.File]::Exists($P.Spare)){Fail 'INSTALL_DAMAGED' (@($Files)[0].Path)}
+    Add-Type -AssemblyName System.IO.Compression
+    $fs=[IO.File]::OpenRead($P.Spare);$z=$null
+    try{
+        $z=[IO.Compression.ZipArchive]::new($fs,[IO.Compression.ZipArchiveMode]::Read)
+        foreach($f in $Files){
+            $e=$z.GetEntry($f.Path);if(!$e){if($f.Path -match $SuiteMutable){continue};Fail 'INSTALL_DAMAGED' $f.Path}
+            $ms=New-Object IO.MemoryStream;$s=$e.Open();try{$s.CopyTo($ms)}finally{$s.Dispose()}
+            $b=$ms.ToArray();if((Get-BytesHash $b) -ne $f.Hash){Fail 'INSTALL_DAMAGED' $f.Path}
+            $x=Join-Path $P.Root $f.Path;[void][IO.Directory]::CreateDirectory((Split-Path -Parent $x));Write-Atomic $x $b
+        }
+    }finally{if($z){$z.Dispose()};$fs.Dispose()}
+}
 # Пользовательские изменения: всё изменяемое, что отличается от исходного комплекта.
 function Get-UserFiles([string]$Root){
     $known=@{};$m=Read-JsonOrNull (Join-Path $Root 'PackageManifest.json')
@@ -283,6 +317,8 @@ function Register-SuiteService($P,[string]$Strategy){
     $sc=Join-Path $SuiteSystem 'sc.exe'
     & $sc failure winws2 reset= 86400 actions= restart/5000/restart/15000/restart/60000 | Out-Null
     & $sc failureflag winws2 1 | Out-Null
+    # При загрузке Windows служба стартует сразу после службы фильтрации, нужной драйверу.
+    & $sc config winws2 depend= BFE | Out-Null
 }
 function Set-SuiteServiceStart([string]$Type){Set-Service -Name winws2 -StartupType $Type -ErrorAction Stop}
 function Remove-SuiteService($P){
@@ -322,8 +358,9 @@ function Get-OwnTask($P,$Spec){
     $t=Get-ScheduledTask -TaskName $Spec.Name -TaskPath '\' -ErrorAction SilentlyContinue
     if($t -and @($t.Actions).Count -eq 1 -and $t.Actions[0].Execute -ieq $SuitePowerShell -and $t.Actions[0].Arguments -ieq (Get-TaskArguments $P $Spec.Mode) -and $t.Principal.UserId -in @('SYSTEM','NT AUTHORITY\SYSTEM','S-1-5-18')){$t}
 }
-function Register-SuiteTasks($P){
-    foreach($x in $SuiteTasks){
+function Get-BrokenTasks($P){foreach($x in $SuiteTasks){$t=Get-OwnTask $P $x;if(!$t -or !$t.Settings.Enabled){$x}}}
+function Register-SuiteTasks($P,$Tasks=$SuiteTasks){
+    foreach($x in $Tasks){
         $action=New-ScheduledTaskAction -Execute $SuitePowerShell -Argument (Get-TaskArguments $P $x.Mode) -WorkingDirectory $SuiteSystem
         $principal=New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
         $settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
@@ -348,7 +385,11 @@ function Set-SuiteTasks([bool]$Enabled){
     foreach($x in $SuiteTasks){
         if(!(Get-ScheduledTask -TaskName $x.Name -TaskPath '\' -ErrorAction SilentlyContinue)){continue}
         if($Enabled){$null=Enable-ScheduledTask -TaskName $x.Name -TaskPath '\'}
-        else{$null=Disable-ScheduledTask -TaskName $x.Name -TaskPath '\';Stop-ScheduledTask -TaskName $x.Name -TaskPath '\' -ErrorAction SilentlyContinue}
+        else{
+            $null=Disable-ScheduledTask -TaskName $x.Name -TaskPath '\'
+            # Задание, которое само ставит обновление, не должно остановить себя.
+            if($x.Name -eq $env:ZAPRET2_SUITE_TASK){continue}
+            Stop-ScheduledTask -TaskName $x.Name -TaskPath '\' -ErrorAction SilentlyContinue}
     }
 }
 function Remove-SuiteTasks{
@@ -454,7 +495,8 @@ function Read-Release($Json,[string]$Prefix=('https://github.com/'+$SuiteReposit
     [pscustomobject]@{Version=(ConvertTo-Version $Json.tag_name).ToString();Url=$a[0].browser_download_url;Hash=$a[0].digest.Substring(7).ToUpperInvariant()}
 }
 function Enable-Tls{[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12}
-function Get-Release{
+function Get-Release([string]$Feed){
+    if($Feed){return (Read-Release (Read-Json $Feed) 'file:///')}
     Enable-Tls
     try{$j=Invoke-RestMethod -UseBasicParsing -TimeoutSec 20 -Uri ('https://api.github.com/repos/'+$SuiteRepository+'/releases/latest') -Headers @{'User-Agent'='Zapret2AdaptiveSuite'}}
     catch{if($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404){return $null};Fail 'UPDATE_NET' $_.Exception.Message}

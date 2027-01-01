@@ -26,7 +26,9 @@ Write-Host ($names -join ' | ');Ui "shows $Expect" ($names -contains $Expect)
 if(!$p.HasExited){
     try{
         $null=[Z.W]::SetProcessDPIAware();$null=[Z.W]::SetForegroundWindow($p.MainWindowHandle);Start-Sleep 1
-        $r=$w.Current.BoundingRectangle;$bmp=New-Object Drawing.Bitmap ([int]$r.Width),([int]$r.Height);$g=[Drawing.Graphics]::FromImage($bmp)
+        $menu=@($w.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition)|Where-Object {$_.Current.Name -like 'Ещё*'})
+        if($menu.Count){$menu[0].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke();Start-Sleep 1}
+        $r=$w.Current.BoundingRectangle;$bmp=New-Object Drawing.Bitmap ([int]$r.Width),([int]$r.Height+$(if($menu.Count){230}else{0}));$g=[Drawing.Graphics]::FromImage($bmp)
         $g.CopyFromScreen([int]$r.X,[int]$r.Y,0,0,$bmp.Size);$ms=New-Object IO.MemoryStream;$bmp.Save($ms,[Drawing.Imaging.ImageFormat]::Png)
         Write-Host ('PNG:'+[Convert]::ToBase64String($ms.ToArray()))
     }catch{Write-Host "no screenshot: $($_.Exception.Message)"}

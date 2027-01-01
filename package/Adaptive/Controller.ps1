@@ -1,15 +1,15 @@
-﻿param([ValidateSet('Run','Recover','Force','Audit','Maintain')][string]$Mode='Run')
+﻿param([ValidateSet('Run','Recover','Force','Audit','Maintain')][string]$Mode='Run',[string]$Feed='')
 # Run     - проверить сайты и при необходимости подобрать стратегию (быстро: до первой полностью рабочей)
 # Force   - полный перебор всех стратегий по команде пользователя
 # Recover - завершить прерванный подбор и поднять службу, если она пропала
-# Maintain - раз в день: свежий список IP-адресов и сведения о новой версии
+# Maintain - раз в день: свежий список IP-адресов и установка новой версии
 # Audit   - только проверить сайты, ничего не меняя
 $ErrorActionPreference='Stop'
 try{[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)}catch{}
 . (Join-Path $PSScriptRoot 'Engine.ps1')
 $P=Get-SuitePaths (Split-Path -Parent $PSScriptRoot)
 $gate=$null;$lock=$null;$journal=$null;$owner=$false;$exit=0
-$report=[ordered]@{Version=$SuiteVersion;Scope='HTTPS_REACHABILITY_ONLY';Mode=$Mode;Result='RUNNING';Stage='START';StartedUtc=[DateTime]::UtcNow.ToString('o');UpdatedUtc=$null;Original=$null;Strategy=$null;Passed=0;Total=0;MandatoryGood=0;MandatoryTotal=0;DnsBlocked=@();Baseline=$null;WithoutZapret=$null;Results=@();Verification=@();Rollback='NOT_NEEDED';Error=$null;Checks=@()}
+$report=[ordered]@{Version=$SuiteVersion;Scope='HTTPS_REACHABILITY_ONLY';Mode=$Mode;Result='RUNNING';Stage='START';StartedUtc=[DateTime]::UtcNow.ToString('o');UpdatedUtc=$null;Original=$null;Strategy=$null;Passed=0;Total=0;MandatoryGood=0;MandatoryTotal=0;DnsBlocked=@();Baseline=$null;WithoutZapret=$null;Results=@();Verification=@();Rollback='NOT_NEEDED';Error=$null}
 
 function Write-Log([string]$Text){
     if([IO.File]::Exists($P.Log) -and ([IO.FileInfo]$P.Log).Length -gt 1MB){[IO.File]::Copy($P.Log,$P.Log+'.old',$true);[IO.File]::WriteAllText($P.Log,'')}
@@ -19,7 +19,7 @@ function Write-Log([string]$Text){
 function Publish([string]$Stage){$report.Stage=$Stage;$report.UpdatedUtc=[DateTime]::UtcNow.ToString('o');Write-Json $P.Report $report}
 function Set-Outcome($Score,[string]$Result){
     $report.Result=$Result;$report.Strategy=Get-Strategy
-    if($Score){$report.Passed=$Score.Passed;$report.Total=$Score.Total;$report.MandatoryGood=@($Score.MandatoryGood).Count;$report.MandatoryTotal=$Score.MandatoryTotal;$report.Checks=@($Score.Checks|Select-Object Name,OK,Status)}
+    if($Score){$report.Passed=$Score.Passed;$report.Total=$Score.Total;$report.MandatoryGood=@($Score.MandatoryGood).Count;$report.MandatoryTotal=$Score.MandatoryTotal}
 }
 function Measure-Sites([string]$Name){Get-Score $Name @(Measure-Targets $targets) $targets}
 function Assert-SameNetwork{if((Get-NetworkKey) -ne $net){Fail 'NETWORK_CHANGED'}}
@@ -61,7 +61,7 @@ function Repair-Service{
 }
 function Update-Data{
     $m=Read-JsonOrNull $P.Maintenance
-    if(!$m -or $m.Schema -ne 1){$m=[pscustomobject]@{Schema=1;IpsetHash='';IpsetUtc='';Release=''}}
+    if(!$m -or $m.Schema -ne 2){$m=[pscustomobject]@{Schema=2;IpsetHash='';IpsetUtc='';Release='';Tries=0}}
     $list=Join-Path $P.Bundle 'lists\ipset-all.txt';$temp=$P.Maintenance+'.ipset'
     $shipped=[string]@((Read-Json $P.Package).Files|Where-Object Path -eq 'Zapret2\lists\ipset-all.txt')[0].Hash
     $now=if([IO.File]::Exists($list)){Get-Sha $list}else{''}
@@ -78,8 +78,21 @@ function Update-Data{
         }catch{Write-Log ('Список адресов не обновлён: '+$_.Exception.Message)}
         finally{if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
     }
-    try{$r=Get-Release;$m.Release=if($r){$r.Version}else{''}}catch{Write-Log 'Новая версия: проверка не удалась'}
+    $new=''
+    try{$r=Get-Release $Feed;if($r -and [version]$r.Version -gt (ConvertTo-Version $receipt.Version)){$new=$r.Version}}catch{Write-Log 'Новая версия: проверка не удалась';$new=$m.Release}
+    if($new -ne $m.Release){$m.Release=$new;$m.Tries=0}
+    # Открытое окно не закрываем: обновимся в следующий раз. Неудачный выпуск пробуем три раза.
+    $open=@(Get-CimInstance Win32_Process -Filter "Name='Launcher.exe'"|Where-Object {$_.ExecutablePath -ieq $P.Launcher}).Count
+    $go=$new -and !$open -and $m.Tries -lt 3
+    if($go){$m.Tries=[int]$m.Tries+1}
     Write-Json $P.Maintenance $m
+    if($go){
+        Write-Log ('Ставлю версию '+$new)
+        $env:ZAPRET2_SUITE_TASK='Zapret2Suite-Maintenance'
+        $more=@(if($Feed){'-Feed';$Feed})
+        & $SuitePowerShell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $P.Root 'Install.ps1') -Mode Update @more|ForEach-Object {Write-Host $_}
+        Write-Log $(if($LASTEXITCODE){'Обновление не установлено, работает прежняя версия'}else{'Обновление установлено'})
+    }
 }
 # Одна проверка кандидата. Незапустившаяся стратегия не срывает весь подбор.
 function Test-Profile($Profile){
@@ -119,13 +132,22 @@ try{
     if($Mode -eq 'Recover' -and ![IO.File]::Exists($P.Journal)){
         # Обычный случай: ничего не делать и не занимать блокировку.
         $s=Get-SuiteService
-        if((Test-OwnService $s $P) -and $s.State -eq 'Running' -and $s.StartMode -eq 'Auto'){exit 0}
+        if((Test-OwnService $s $P) -and $s.State -eq 'Running' -and $s.StartMode -eq 'Auto' -and !@(Get-BrokenTasks $P).Count){exit 0}
     }
     $gate=Enter-Gate (Get-BundleGateName $P) $(if($Mode -eq 'Force'){15}else{0})
     if(!$gate){if($Mode -eq 'Force'){Fail 'BUSY'};exit 0}
     try{$lock=[IO.File]::Open($P.Lock,'OpenOrCreate','ReadWrite','None')}catch [IO.IOException]{if($Mode -eq 'Force'){Fail 'BUSY'};exit 0}
     $owner=$true
-    if((Get-Sha $P.Exe) -ne [string]@((Read-Json $P.Package).Files|Where-Object Path -eq 'Zapret2\bin\winws2.exe')[0].Hash){Fail 'INSTALL_DAMAGED' 'winws2.exe'}
+    # Пока ждали блокировку, пользователь мог выключить или удалить комплект.
+    $receipt=Read-JsonOrNull $P.Receipt;if(!$receipt -or $receipt.Status -ne 'Installed' -or $receipt.Enabled -eq $false){exit 0}
+    # Самопроверка: файлы, задания, затем служба и её настройки.
+    $broken=@(Get-DamagedFiles $P)
+    if($broken.Count){
+        Write-Log ('Восстанавливаю файлы: '+(@($broken|ForEach-Object {$_.Path}) -join ', '))
+        if(Test-OwnService (Get-SuiteService) $P){Stop-SuiteService $P}
+        Restore-Files $P $broken
+    }
+    $broken=@(Get-BrokenTasks $P);if($broken.Count){Write-Log ('Восстанавливаю задания: '+(@($broken|ForEach-Object {$_.Name}) -join ', '));Register-SuiteTasks $P $broken}
     $manifest=Get-Profiles $P {param($i,$n,$name) Step $i $n ('Обновляю стратегии под ваши настройки: '+$name)}
     if([IO.File]::Exists($P.Journal)){
         Write-Log 'Прошлый подбор был прерван';Undo-Transaction

@@ -1,6 +1,6 @@
 ﻿# Сквозной тест на НАСТОЯЩЕЙ Windows: реально ставит службу, драйвер и задания, затем удаляет.
 # Только для одноразовых машин (CI). На рабочем компьютере не запускать.
-param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][ValidateSet('basic','upgrade','scan','rollback','foreign','update')][string]$Scenario)
+param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][ValidateSet('basic','upgrade','scan','rollback','foreign','update','heal')][string]$Scenario)
 $ErrorActionPreference='Continue'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'Только для CI'}
 $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -59,7 +59,7 @@ switch($Scenario){
     Check 'address list refreshed' ($m.IpsetUtc -and $m.IpsetHash -eq (Get-FileHash "$root\Zapret2\lists\ipset-all.txt").Hash -and (Svc).ProcessId -eq $servicePid)
     Run Check;Check 'installation intact after refresh' ($code -eq 0)
     Run AutoOff;Run Status;Check 'auto refresh off' (Has 'auto=0');Run AutoOn;Run Status;Check 'auto refresh on' (Has 'auto=1')
-    & "$PSScriptRoot\Launcher.Ui.ps1" -Package $root -Expect 'Защита включена';if($LASTEXITCODE){$script:bad++}
+    & "$PSScriptRoot\Launcher.Ui.ps1" -Package $root -Expect 'Включено' -Dark:([Environment]::OSVersion.Version.Build -gt 25000);if($LASTEXITCODE){$script:bad++}
 
     # Задание SYSTEM реально выполняется
     $before=(Get-Item "$root\Adaptive\LatestReport.json").LastWriteTimeUtc
@@ -168,6 +168,37 @@ switch($Scenario){
     Check 'no update leftovers' (!(Test-Path "$root.*"))
     Run Enable @() $root;Check 'enable after update' ($code -eq 0 -and (Svc).State -eq 'Running')
     Run Status;Check 'older package does not offer downgrade' (!(Has 'update=1'))
+
+    # То же самое без участия пользователя: обновление ставит само задание SYSTEM
+    Run Remove @() $root;Run Install;. "$repo\Adaptive\Engine.ps1";$P=Get-SuitePaths $root
+    $a=(Get-ScheduledTask Zapret2Suite-Maintenance).Actions[0];$a.Arguments+=' -Feed "'+$feed+'"';$null=Set-ScheduledTask Zapret2Suite-Maintenance -Action $a
+    function Version{(Get-Content "$root\InstallReceipt.json" -Raw -ErrorAction SilentlyContinue|ConvertFrom-Json).Version}
+    $ui=Start-Process "$root\Launcher.exe" -PassThru;Start-Sleep 4;Start-ScheduledTask Zapret2Suite-Maintenance;Start-Sleep 3
+    for($i=0;$i -lt 60 -and (Get-ScheduledTask Zapret2Suite-Maintenance).State -eq 'Running';$i++){Start-Sleep 1}
+    Check 'open window postpones update' ((Version) -eq $SuiteVersion -and !$ui.HasExited);$ui.Kill();Start-Sleep 1
+    Start-ScheduledTask Zapret2Suite-Maintenance
+    for($i=0;$i -lt 150;$i++){Start-Sleep 1;if((Get-Content $P.Log -Encoding UTF8 -ErrorAction SilentlyContinue) -match 'Обновление (не )?установлено'){break}}
+    Get-Content $P.Log -Encoding UTF8 -Tail 15
+    Check 'updated by itself' ((Version) -eq '3.99.0' -and (Svc).State -eq 'Running' -and !@(Get-BrokenTasks $P).Count -and !(Test-Path "$root.*"))
+}
+'heal'{
+    Run Install;Check 'clean install' ($code -eq 0);. "$repo\Adaptive\Engine.ps1";$P=Get-SuitePaths $root
+    Check 'starts with Windows' ((Svc).StartMode -eq 'Auto' -and !@($SuiteTasks|Where-Object {(Export-ScheduledTask $_.Name) -notmatch '<BootTrigger>'}).Count)
+    function Wait-Healthy([string]$Task){
+        Start-ScheduledTask $Task
+        for($i=0;$i -lt 90;$i++){Start-Sleep 1;if((Get-ScheduledTask $Task -ErrorAction SilentlyContinue).State -eq 'Ready' -and (Svc).State -eq 'Running' -and !@(Get-BrokenTasks $P).Count -and !@(Get-DamagedFiles $P).Count){return $true}}
+        Write-Host "service=$((Svc).State) tasks=$(@(Get-BrokenTasks $P).Count) files=$(@(Get-DamagedFiles $P).Count)";Get-Content $P.Log -Encoding UTF8 -Tail 15|Write-Host;$false
+    }
+    # Сломано сразу всё: файлы, список, служба и два задания из трёх
+    Stop-Service winws2 -Force;& sc.exe stop WinDivert|Out-Null;Start-Sleep 2
+    Remove-Item $P.Exe,"$root\Zapret2\lists\list-google.txt" -Force;$lua=@((Read-Json $P.Package).Files|Where-Object Path -like '*.lua')[0].Path;Set-Content "$root\$lua" 'x'
+    Set-Service winws2 -StartupType Disabled;Unregister-ScheduledTask Zapret2Suite-AutoProfile -Confirm:$false;$null=Disable-ScheduledTask Zapret2Suite-Maintenance
+    Check 'recovery task repairs everything' (Wait-Healthy Zapret2Suite-Recovery);Check 'automatic start restored' ((Svc).StartMode -eq 'Auto')
+    Unregister-ScheduledTask Zapret2Suite-Recovery -Confirm:$false;& sc.exe delete winws2|Out-Null;Stop-Service winws2 -Force -ErrorAction SilentlyContinue
+    Check 'second task repairs the first and the service' (Wait-Healthy Zapret2Suite-AutoProfile)
+    # «Исправить» из окна при повреждённом файле
+    Set-Content "$root\$lua" 'x';Run Install @() $root;Check 'repair restores damaged file' ($code -eq 0 -and !@(Get-DamagedFiles $P).Count -and (Svc).State -eq 'Running')
+    Run Disable;Start-ScheduledTask Zapret2Suite-Recovery -ErrorAction SilentlyContinue;Start-Sleep 5;Check 'self-check respects Off' ((Svc).State -eq 'Stopped' -and (Svc).StartMode -eq 'Disabled')
 }
 'foreign'{
     # Чужая служба: отказ без согласия, отключение с согласием, возврат при удалении

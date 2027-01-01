@@ -161,32 +161,6 @@ sealed class ProgressLine : Control {
     }
 }
 
-// Карточка «название - значение».
-sealed class InfoCard : TableLayoutPanel {
-    public InfoCard() {
-        ColumnCount = 2; AutoSize = true; BackColor = Ui.Back; Padding = new Padding(Ui.S(16), Ui.S(6), Ui.S(16), Ui.S(6)); DoubleBuffered = true;
-        ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-    }
-    public void Fill(List<Tuple<string, string, Color>> rows) {
-        SuspendLayout();
-        while (Controls.Count > 0) Controls[0].Dispose();
-        RowStyles.Clear(); RowCount = rows.Count;
-        for (int i = 0; i < rows.Count; i++) {
-            RowStyles.Add(new RowStyle(SizeType.Absolute, Ui.S(34)));
-            Controls.Add(Cell(rows[i].Item1, Ui.Ink, ContentAlignment.MiddleLeft), 0, i); Controls.Add(Cell(rows[i].Item2, rows[i].Item3, ContentAlignment.MiddleRight), 1, i);
-        }
-        Visible = rows.Count > 0; ResumeLayout(); Invalidate();
-    }
-    static Label Cell(string text, Color c, ContentAlignment a) {
-        return new Label { Text = text, ForeColor = c, BackColor = Ui.Card, AutoSize = true, Anchor = a == ContentAlignment.MiddleLeft ? AnchorStyles.Left : AnchorStyles.Right, Margin = new Padding(0), UseMnemonic = false };
-    }
-    protected override void OnPaint(PaintEventArgs e) {
-        var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var p = Ui.Round(new RectangleF(0, 0, Width - 1, Height - 1), Ui.S(12))) using (var b = new SolidBrush(Ui.Card)) using (var n = new Pen(Ui.Line)) { g.FillPath(b, p); g.DrawPath(n, p); }
-        using (var n = new Pen(Ui.Line)) for (int i = 1; i < RowCount; i++) { int y = Padding.Top + i * Ui.S(34); g.DrawLine(n, Padding.Left, y, Width - Padding.Right, y); }
-    }
-}
-
 sealed class MenuColors : ProfessionalColorTable {
     public MenuColors() { UseSystemColors = false; }
     public override Color ToolStripDropDownBackground { get { return Ui.Card; } }
@@ -213,15 +187,15 @@ sealed class PanelWindow : Form {
     const int Wide = 440, Inner = 384;
     readonly string source, autoMode;
     readonly Badge badge = new Badge();
-    readonly Label title = new Label(), detail = new Label(), step = new Label(), version = new Label();
-    readonly InfoCard card = new InfoCard();
+    readonly Label title = new Label(), detail = new Label();
     readonly PillButton primary = new PillButton(), second = new PillButton();
-    readonly Button more = new Button(), showLog = new Button();
+    readonly Button more = new Button();
     readonly ProgressLine bar = new ProgressLine();
     readonly TextBox log = new TextBox();
     readonly TableLayoutPanel root = new TableLayoutPanel();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
-    readonly ToolStripMenuItem rescan, auto, checkUpdate, advanced, repair, remove;
+    readonly ToolStripMenuItem rescan, auto, checkUpdate, showLog, advanced, repair, remove, version;
+    readonly ToolStripSeparator line1 = new ToolStripSeparator(), line2 = new ToolStripSeparator();
     readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 60000 };
     string action = "Install", secondAction = "Force";
     bool running, polling, hold, autoOn = true;
@@ -240,40 +214,35 @@ sealed class PanelWindow : Form {
         badge.Anchor = AnchorStyles.None; badge.Margin = new Padding(0, 0, 0, Ui.S(12));
         Center(title, new Font("Segoe UI Semibold", 18f), Ui.Ink, 4); Center(detail, Font, Ui.Muted, 16);
         title.Text = "Проверяю состояние…";
-        card.Dock = DockStyle.Fill; card.Margin = new Padding(0, 0, 0, Ui.S(16)); card.Visible = false;
         foreach (var b in new[] { primary, second }) { b.Dock = DockStyle.Fill; b.Height = Ui.S(46); b.Margin = new Padding(0, 0, 0, Ui.S(4)); b.Visible = false; }
         primary.Font = new Font("Segoe UI Semibold", 11f); primary.Accent = true;
         primary.Click += delegate { Start(action); }; second.Click += delegate { Start(secondAction); };
         bar.Dock = DockStyle.Fill; bar.Height = Ui.S(6); bar.Margin = new Padding(Ui.S(3), Ui.S(10), Ui.S(3), Ui.S(6)); bar.Visible = false;
-        Center(step, Font, Ui.Muted, 4); step.Margin = new Padding(0, Ui.S(4), 0, Ui.S(4)); step.Visible = false;
+        Detail("");
 
-        var foot = new TableLayoutPanel { ColumnCount = 3, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, Ui.S(8), 0, 0) };
-        foot.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); foot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); foot.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        LinkButton(showLog, "Подробности"); LinkButton(more, "Ещё ▾");
-        showLog.Click += delegate { log.Visible = !log.Visible; showLog.Text = log.Visible ? "Скрыть подробности" : "Подробности"; Fit(); };
+        more.Text = "Ещё ▾"; more.AutoSize = true; more.Anchor = AnchorStyles.None; more.FlatStyle = FlatStyle.Flat; more.FlatAppearance.BorderSize = 0;
+        more.BackColor = Ui.Back; more.ForeColor = Ui.Link; more.Cursor = Cursors.Hand; more.Margin = new Padding(0, Ui.S(4), 0, 0); more.Visible = false;
+        more.FlatAppearance.MouseOverBackColor = more.FlatAppearance.MouseDownBackColor = Ui.Soft;
         more.Click += delegate { menu.Show(more, new Point(0, more.Height)); };
-        version.AutoSize = true; version.Anchor = AnchorStyles.None; version.ForeColor = Ui.Muted; version.Font = new Font("Segoe UI", 9f);
-        foot.Controls.Add(showLog, 0, 0); foot.Controls.Add(version, 1, 0); foot.Controls.Add(more, 2, 0);
 
         log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Dock = DockStyle.Fill; log.Height = Ui.S(190); log.Visible = false;
-        log.BackColor = Ui.Card; log.ForeColor = Ui.Ink; log.BorderStyle = BorderStyle.FixedSingle; log.Font = new Font("Consolas", 9f); log.AccessibleName = "Подробный журнал"; log.Margin = new Padding(0, Ui.S(6), 0, Ui.S(8));
-        foreach (var c in new Control[] { badge, title, detail, card, second, primary, bar, step, foot, log }) { root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.Controls.Add(c, 0, root.RowStyles.Count - 1); }
+        log.BackColor = Ui.Card; log.ForeColor = Ui.Ink; log.BorderStyle = BorderStyle.FixedSingle; log.Font = new Font("Consolas", 9f); log.AccessibleName = "Журнал"; log.Margin = new Padding(0, Ui.S(6), 0, Ui.S(8));
+        foreach (var c in new Control[] { badge, title, detail, second, primary, bar, more, log }) { root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.Controls.Add(c, 0, root.RowStyles.Count - 1); }
         Controls.Add(root);
 
         menu.Renderer = new ToolStripProfessionalRenderer(Ui.Contrast ? new ProfessionalColorTable() : new MenuColors()); menu.Font = Font;
-        rescan = Item("Подобрать стратегию заново", "Force"); checkUpdate = Item("Проверить обновления", "Update");
-        auto = new ToolStripMenuItem("Обновлять списки автоматически"); auto.Click += delegate { Start(autoOn ? "AutoOff" : "AutoOn"); }; menu.Items.Add(auto);
-        menu.Items.Add(new ToolStripSeparator());
-        Item("Проверить целостность", "Check"); Item("Полный тест (без изменений в системе)", "Test"); advanced = Item("Расширенное меню Zapret2", "Menu"); Item("Открыть отчёты", "Reports");
-        menu.Items.Add(new ToolStripSeparator()); repair = Item("Переустановить или исправить", "Install"); remove = Item("Удалить…", "Remove");
+        rescan = Item("Подобрать заново", delegate { Start("Force"); }); checkUpdate = Item("Проверить обновления", delegate { Start("Update"); });
+        auto = Item("Автообновление", delegate { Start(autoOn ? "AutoOff" : "AutoOn"); }); menu.Items.Add(line1);
+        showLog = Item("Журнал", delegate { log.Visible = showLog.Checked = !log.Visible; Fit(); }); advanced = Item("Расширенное меню", delegate { Start("Menu"); }); menu.Items.Add(line2);
+        repair = Item("Исправить", delegate { Start("Install"); }); remove = Item("Удалить…", delegate { Start("Remove"); }); version = Item("", null); version.Enabled = false;
         if (!Ui.Contrast) foreach (ToolStripItem i in menu.Items) i.ForeColor = Ui.Ink;
-        rescan.Visible = auto.Visible = checkUpdate.Visible = advanced.Visible = repair.Visible = remove.Visible = false;
+        Menu_(false, false, false);
 
         HandleCreated += delegate { Ui.DarkTitle(Handle); };
         FormClosing += delegate(object o, FormClosingEventArgs e) {
             if (!running || e.CloseReason == CloseReason.WindowsShutDown) return;
             e.Cancel = true;
-            MessageBox.Show(this, "Операция ещё выполняется. Окно можно будет закрыть, когда она закончится.", "Zapret2", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "Дождитесь завершения.", "Zapret2", MessageBoxButtons.OK, MessageBoxIcon.Information);
         };
         poll.Tick += delegate { Poll(); }; Activated += delegate { if ((DateTime.UtcNow - refreshed).TotalSeconds > 10) Poll(); };
         Shown += async delegate { await Work("Status", ""); poll.Start(); if (autoMode != null) Start(autoMode); };
@@ -284,12 +253,16 @@ sealed class PanelWindow : Form {
         l.AutoSize = true; l.Anchor = AnchorStyles.None; l.TextAlign = ContentAlignment.MiddleCenter; l.Font = f; l.ForeColor = c;
         l.MaximumSize = new Size(Ui.S(Inner), 0); l.Margin = new Padding(0, 0, 0, Ui.S(gap)); l.UseMnemonic = false;
     }
-    static void LinkButton(Button b, string text) {
-        b.Text = text; b.AutoSize = true; b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.BackColor = Ui.Back; b.ForeColor = Ui.Link;
-        b.FlatAppearance.MouseOverBackColor = b.FlatAppearance.MouseDownBackColor = Ui.Soft; b.Cursor = Cursors.Hand; b.Margin = new Padding(0);
+    ToolStripMenuItem Item(string text, EventHandler click) { var i = new ToolStripMenuItem(text); if (click != null) i.Click += click; menu.Items.Add(i); return i; }
+    void Menu_(bool installed, bool on, bool removable) {
+        rescan.Visible = advanced.Visible = installed && on; checkUpdate.Visible = auto.Visible = line1.Visible = repair.Visible = version.Visible = installed;
+        remove.Visible = removable; line2.Visible = installed || removable; more.Visible = installed || removable;
     }
-    ToolStripMenuItem Item(string text, string mode) {
-        var i = new ToolStripMenuItem(text); i.Click += delegate { Start(mode); }; menu.Items.Add(i); return i;
+    static string Busy(string mode) {
+        switch (mode) {
+            case "Install": return "Устанавливаю…"; case "Update": return "Обновляю…"; case "Remove": return "Удаляю…"; case "Force": return "Подбираю…";
+            case "Enable": return "Включаю…"; case "Disable": return "Выключаю…"; default: return "Подождите…";
+        }
     }
     // Высота окна всегда равна содержимому.
     void Fit() {
@@ -299,49 +272,40 @@ sealed class PanelWindow : Form {
 
     async void Start(string mode) {
         if (running) return;
-        if (mode == "Remove" && MessageBox.Show(this, "Удалить Zapret2 с этого компьютера?\r\n\r\nВаши списки, настройки и отчёты сохранятся.", "Удаление", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        if (mode == "Force" && MessageBox.Show(this, "Подбор занимает до 5 минут. Всё это время соединения будут ненадолго прерываться: звонки и игры лучше закончить.\r\n\r\nНачать?", "Подобрать заново", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (mode == "Remove" && MessageBox.Show(this, "Удалить Zapret2?", "Zapret2", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        if (mode == "Force" && MessageBox.Show(this, "Подбор займёт до 5 минут, связь будет прерываться. Начать?", "Zapret2", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         hold = false;
         var r = await Work(mode, "");
         string conflict;
         if (r.Code == "CONFLICT" && r.State.TryGetValue("conflict", out conflict)
-            && MessageBox.Show(this, "На компьютере уже есть другая программа обхода:\r\n" + conflict + "\r\n\r\nДве такие программы мешают друг другу. Отключить её и продолжить?\r\nПри удалении Zapret2 она будет возвращена.",
+            && MessageBox.Show(this, "Уже работает другая программа обхода:\r\n" + conflict + "\r\n\r\nОтключить её?",
                 "Zapret2", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) r = await Work(mode, " -TakeOver");
         if (mode == "Update" && r.Code == null && (r.Done ?? "").StartsWith("Обновлено")) { Restart = true; Close(); return; }
         await Work("Status", "");
         // Итог операции показываем поверх нового состояния и не затираем его опросом.
-        if (r.Code != null) { hold = true; Problem(r); } else Note(r.Done);
+        if (r.Code != null) { hold = true; Problem(r); } else if (mode == "Update") { Detail(r.Done); Fit(); }
     }
 
-    void Note(string text) { step.Text = text ?? ""; step.Visible = step.Text != ""; Fit(); }
-    void Problem(Answer r) { badge.Set(Ui.Red, "warn"); title.Text = r.Title; detail.Text = r.Advice; card.Visible = false; Note(""); }
+    void Detail(string text) { detail.Text = text ?? ""; detail.Visible = detail.Text != ""; title.Margin = new Padding(0, 0, 0, Ui.S(detail.Visible ? 4 : 18)); }
+    void Problem(Answer r) { badge.Set(Ui.Red, "warn"); title.Text = r.Title; Detail(r.Advice); more.Visible = true; Fit(); }
 
     void ShowState(Answer r) {
         refreshed = DateTime.UtcNow;
         if (r.Code != null) { primary.Visible = second.Visible = false; Problem(r); return; }
         string color = r.Get("color", "gray");
         badge.Set(color == "green" ? Ui.Green : color == "orange" ? Ui.Orange : color == "red" ? Ui.Red : Ui.Gray, color == "green" ? "ok" : color == "gray" ? "off" : "warn");
-        title.Text = r.Get("title", "Zapret2"); detail.Text = r.Get("detail", ""); badge.AccessibleName = title.Text;
-
-        var rows = new List<Tuple<string, string, Color>>();
-        foreach (string site in new[] { "YouTube", "Discord" }) {
-            string v = r.Get(site, ""); if (v != "") rows.Add(Tuple.Create(site, v == "1" ? "✓  Открывается" : "✕  Не отвечает", v == "1" ? Ui.Green : Ui.Orange));
-        }
-        if (r.Get("strategy", "") != "") rows.Add(Tuple.Create("Стратегия", r.Get("strategy", ""), Ui.Muted));
-        card.Fill(rows);
-
+        title.Text = r.Get("title", "Zapret2"); Detail(r.Get("detail", "")); badge.AccessibleName = title.Text;
         bool installed = r.Get("installed", "0") == "1", newer = r.Get("update", "") == "1"; string release = r.Get("release", "");
         action = r.Get("primary", "Install"); primary.Text = r.Get("primaryText", "Установить"); primary.Visible = true;
         primary.Accent = action != "Disable"; second.Visible = false; second.Accent = false;
         if (installed && (newer || release != "") && action != "Install") {
             // Вторая кнопка появляется, только когда есть что предложить.
             second.Visible = second.Accent = true; primary.Accent = false; secondAction = newer ? "Install" : "Update";
-            second.Text = newer ? "Обновить" : "Обновить до версии " + release;
+            second.Text = newer ? "Обновить" : "Обновить";
         }
         primary.Invalidate(); second.Invalidate(); AcceptButton = primary.Accent ? primary : second.Visible ? second : null;
-        version.Text = r.Get("version", "") == "" ? "" : "Версия " + r.Get("version", "");
-        autoOn = r.Get("auto", "1") == "1"; auto.Checked = autoOn;
-        rescan.Visible = advanced.Visible = installed && action == "Disable"; auto.Visible = checkUpdate.Visible = repair.Visible = installed; remove.Visible = r.Get("removable", "0") == "1";
+        version.Text = "Версия " + r.Get("version", ""); autoOn = r.Get("auto", "1") == "1"; auto.Checked = autoOn;
+        Menu_(installed, action == "Disable", r.Get("removable", "0") == "1");
         Fit();
     }
 
@@ -357,18 +321,18 @@ sealed class PanelWindow : Form {
     async Task<Answer> Work(string mode, string extra) {
         var r = new Answer(); bool status = mode == "Status";
         running = true; primary.Enabled = second.Enabled = more.Enabled = false;
-        if (!status) { badge.Set(Ui.Accent, "busy"); Append("--- " + mode + " ---"); step.Text = "Начинаю…"; step.Visible = true; }
+        if (!status) { badge.Set(Ui.Accent, "busy"); title.Text = Busy(mode); Detail(""); Append("--- " + mode + " ---"); }
         bar.Visible = true; bar.Set(-1); Fit();
         try {
             int code = await Task.Run(() => Execute(mode, extra, r, false));
             if (code != 0 && r.Code == null) {
                 r.Code = "START"; r.Title = "Не удалось выполнить операцию";
-                r.Advice = "Возможно, запуск сценариев PowerShell запрещён политикой Windows. Код " + code + ". Откройте подробности.";
+                r.Advice = "Возможно, запуск сценариев PowerShell запрещён политикой Windows. Код " + code + ". Причина записана в журнале: «Ещё» → «Журнал».";
             }
         } catch (Exception e) {
             Append(e.Message); r.Code = "START"; r.Title = "Не удалось запустить PowerShell"; r.Advice = e.Message;
         } finally {
-            running = false; bar.Visible = false; step.Visible = false; primary.Enabled = second.Enabled = more.Enabled = true;
+            running = false; bar.Visible = false; primary.Enabled = second.Enabled = more.Enabled = true;
         }
         if (status) ShowState(r);
         return r;
@@ -404,8 +368,7 @@ sealed class PanelWindow : Form {
         if (s.StartsWith("@STEP ")) {
             int sp = s.IndexOf(' ', 6), sl = s.IndexOf('/', 6), n, t;
             if (sp > 0 && sl > 0 && sl < sp && int.TryParse(s.Substring(6, sl - 6), out n) && int.TryParse(s.Substring(sl + 1, sp - sl - 1), out t)) {
-                string text = s.Substring(sp + 1); if (step.Text != text) { step.Text = text; Fit(); }
-                bar.Set(t > 1 ? (float)n / t : -1); return;
+                bar.Set(t > 1 ? (float)n / t : -1); Append(s.Substring(sp + 1)); return;
             }
         }
         Append(s);

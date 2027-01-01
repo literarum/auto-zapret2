@@ -25,7 +25,6 @@ function Assert-Platform{
     if(@(Get-CimInstance Win32_Processor)[0].Architecture -eq 12){Fail 'ARM'}
 }
 function Assert-Ready{
-    if((Get-CimInstance Win32_ComputerSystem).PartOfDomain){Fail 'DOMAIN'}
     if(![IO.File]::Exists($SuiteCurl)){Fail 'CURL'}
     $bfe=Get-Service BFE -ErrorAction SilentlyContinue
     if(!$bfe -or $bfe.Status -ne 'Running'){Fail 'BFE'}
@@ -74,7 +73,8 @@ function Restore-Replaced($Receipt){
                 $null=New-Service -Name winws2 -BinaryPathName $x.PathName -DisplayName $x.DisplayName -StartupType $start
                 if($x.Strategy){Set-ItemProperty -LiteralPath $SuiteServiceKey -Name Zapret2NextStrategy -Value $x.Strategy -Type String}
             }else{Set-Service -Name $x.Name -StartupType $start}
-            if($x.Running){Start-Service -Name $x.Name}
+            # Windows иногда отказывает в первом запуске сразу после остановки другой службы.
+            if($x.Running){for($i=1;;$i++){try{Start-Service -Name $x.Name -ErrorAction Stop;break}catch{if($i -ge 5){throw};Start-Sleep -Seconds 2}}}
             Say ('Возвращена служба '+$x.Name)
         }catch{Say ('Не удалось вернуть '+$x.Name+': '+$_.Exception.Message)}
     }
@@ -116,7 +116,7 @@ function Move-HostLauncher{
     if(!$h -or $h.ExecutablePath -ine $P.Launcher){return}
     $dir=Join-Path $env:SystemRoot ('Temp\Zapret2Suite-'+[guid]::NewGuid().ToString('N'));New-ProtectedDirectory $dir
     $script:aside=Join-Path $dir 'Launcher.exe';[IO.File]::Move($P.Launcher,$aside)
-    $clean="Wait-Process -Id $HostPid -Timeout 86400 -ErrorAction SilentlyContinue;Start-Sleep 1;Remove-Item -LiteralPath '$($dir -replace "'","''")' -Recurse -Force"
+    $clean="Wait-Process -Id $HostPid -Timeout 86400 -ErrorAction SilentlyContinue;`$d='$($dir -replace "'","''")';for(`$i=0;`$i -lt 60 -and (Test-Path -LiteralPath `$d);`$i++){Start-Sleep 1;Remove-Item -LiteralPath `$d -Recurse -Force -ErrorAction SilentlyContinue}"
     Start-Process -FilePath $SuitePowerShell -WindowStyle Hidden -WorkingDirectory $SuiteSystem -ArgumentList ('-NoProfile -NonInteractive -EncodedCommand '+[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($clean)))
 }
 function Stop-Everything{
@@ -148,6 +148,7 @@ function Install-Suite{
         else{Move-Directory $old ($root+'.unknown-'+[guid]::NewGuid().ToString('N').Substring(0,8))}
     }
     $inside=$source -ieq $root
+    if($inside -and [IO.File]::Exists($P.Spare)){$bad=@(Get-DamagedFiles $P);if($bad.Count){Stop-Everything;Restore-Files $P $bad;Exit-Gate $gate;$script:gate=$null}}
     $package=Read-Package $source -Installed:$inside
     Say ('Файлов проверено: '+@($package.Files).Count)
     $conflicts=Get-Conflicts
@@ -173,6 +174,7 @@ function Install-Suite{
         $receipt=[pscustomobject]@{Product=$SuiteProduct;Version=$SuiteVersion;Root=$root;Status='Installing';Enabled=!$off;AutoUpdate=!($previous -and $previous.AutoUpdate -eq $false);Replaced=$replaced;UpdatedUtc=''}
         Save-Receipt $receipt 'Installing'
         Copy-Package $source $root $package -Installed:$inside
+        Save-Spare $P
         foreach($d in @((Split-Path -Parent $P.Active))){[void][IO.Directory]::CreateDirectory($d)}
         if($previous){
             $keep=if([IO.Directory]::Exists((Join-Path $old 'Saved'))){Join-Path $old 'Saved'}else{$old}
@@ -182,7 +184,7 @@ function Install-Suite{
         $manifest=Build-Profiles $P -OnProgress {param($i,$n,$name) Step 4 $total ('Готовлю стратегии: '+$i+' из '+$n)}
         Say ('Готово стратегий: '+@($manifest.Profiles).Count)
 
-        Step 5 $total $(if($off){'Регистрирую службу'}else{'Включаю защиту'})
+        Step 5 $total 'Настраиваю службу'
         if($conflicts.Names.Count){Disable-Conflicts $conflicts $receipt}
         # Если обновление застало подбор, берём исходную стратегию, а не пробную.
         $j=Read-JsonOrNull (Join-Path $old 'Adaptive\Recovery.json');$name=if($j){[string]$j.Strategy}else{Get-Strategy}
@@ -246,7 +248,7 @@ function Assert-Installed{
     if($r.Enabled -eq $false){return $r}
     if(!$s){Fail 'INSTALL_DAMAGED' 'нет службы'}
     if($s.State -ne 'Running' -or $s.StartMode -ne 'Auto'){Fail 'SERVICE_START' ($s.State+', '+$s.StartMode)}
-    foreach($x in $SuiteTasks){$t=Get-OwnTask $P $x;if(!$t -or !$t.Settings.Enabled){Fail 'INSTALL_DAMAGED' $x.Name}}
+    foreach($x in @(Get-BrokenTasks $P)){Fail 'INSTALL_DAMAGED' $x.Name}
 }
 function Invoke-Controller([string]$ControllerMode){
     # Вывод контроллера идёт в окно построчно, поэтому виден ход подбора.
@@ -272,7 +274,7 @@ function Expand-Package([string]$Zip,[string]$To){
 function Update-Suite{
     $r=Get-Receipt;if(!$r -or $r.Status -ne 'Installed'){Fail 'NOT_INSTALLED'}
     Step 1 1 'Проверяю обновления'
-    $release=if($Feed){Read-Release (Read-Json $Feed) 'file:///'}else{Get-Release}
+    $release=Get-Release $Feed
     if(!$release -or [version]$release.Version -le (ConvertTo-Version $r.Version)){return 'Установлена последняя версия'}
     $dir=$root+'.update-'+[guid]::NewGuid().ToString('N').Substring(0,8);New-ProtectedDirectory $dir
     try{
@@ -293,7 +295,7 @@ function Set-AutoUpdate([bool]$On){
 }
 function Remove-Suite{
     $r=Get-Receipt;if(!$r -or $r.Status -eq 'Uninstalled'){Fail 'NOT_INSTALLED'}
-    Step 1 3 'Останавливаю защиту';Stop-Everything
+    Step 1 3 'Останавливаю службу';Stop-Everything
     Save-Receipt $r 'Removing'
     Remove-SuiteTasks
     foreach($t in Get-RootTasks){Unregister-ScheduledTask -TaskName $t.TaskName -TaskPath '\' -Confirm:$false -ErrorAction SilentlyContinue}
@@ -329,34 +331,21 @@ function Set-Enabled([bool]$On){
 }
 # Одно место, где решается, что видит пользователь.
 function Show-Status{
-    $r=Get-Receipt;$color='gray';$primary='Install';$text='Установить';$title='Не установлено';$detail='Одно нажатие: установка, подбор стратегии и автозапуск.'
-    if($r -and $r.Status -eq 'Uninstalled'){$detail='Ваши списки и настройки сохранены и вернутся после установки.'}
-    elseif($r -and $r.Status -ne 'Installed'){$color='orange';$title='Установка не завершена';$detail='Нажмите «Исправить», чтобы закончить.';$text='Исправить'}
+    $r=Get-Receipt;$color='gray';$primary='Install';$text='Установить';$title='Не установлено';$detail=''
+    if($r -and $r.Status -eq 'Uninstalled'){}
+    elseif($r -and $r.Status -ne 'Installed'){$color='orange';$title='Установка не завершена';$text='Исправить'}
     elseif($r){
         $s=Get-SuiteService;$report=Read-JsonOrNull $P.Report
-        if(!(Test-OwnService $s $P)){$color='red';$title='Требуется исправление';$detail='Служба отсутствует или заменена другой программой.';$text='Исправить'}
-        elseif($r.Enabled -eq $false){$title='Защита выключена';$detail='Сайты открываются напрямую.';$primary='Enable';$text='Включить'}
-        elseif($s.State -ne 'Running'){$color='red';$title='Защита остановлена';$detail=$SuiteErrors.SERVICE_START[1];$text='Исправить'}
+        if(!(Test-OwnService $s $P)){$color='red';$title='Требуется исправление';$text='Исправить'}
+        elseif($r.Enabled -eq $false){$title='Выключено';$primary='Enable';$text='Включить'}
+        elseif($s.State -ne 'Running'){$color='red';$title='Остановлено';$detail=$SuiteErrors.SERVICE_START[1];$text='Исправить'}
         else{
-            $color='green';$title='Защита включена';$primary='Disable';$text='Выключить';$detail='Первая проверка сети ещё не завершена.'
-            if($report){
-                $count='Отвечают {0} из {1} сайтов' -f $report.Passed,$report.Total
-                switch([string]$report.Result){
-                    'HEALTHY'{$detail=$count+'. Всё в порядке.'}
-                    'PARTIAL'{$detail=$count+'. Ищу вариант лучше в фоне.'}
-                    'DEGRADED_RECHECK'{$color='orange';$detail=$count+'. Перепроверю через несколько минут.'}
-                    'NOT_FOUND'{$color='orange';$title='Сайты не открываются';$detail='Ни одна стратегия не помогла в этой сети. Повторю позже автоматически.'}
-                    'OFFLINE'{$color='orange';$title='Нет интернета';$detail='Проверю снова, когда появится подключение.'}
-                    'INTERRUPTED'{$detail='Сеть изменилась во время проверки. Повторю автоматически.'}
-                    'FAILED'{$color='orange';$x=Explain ([string]$report.Error);$title=$x.Title;$detail=$x.Advice}
-                    'RUNNING'{$detail='Идёт подбор стратегии.'}
-                }
-                if(@($report.DnsBlocked|Where-Object {$_}).Count){$detail+=' DNS не находит часть сайтов: смените DNS в меню Zapret2.'}
-            }
-            Tell 'strategy' (Get-Strategy)
-            if($report -and @($report.Checks|Where-Object {$_.Name}).Count){
-                $bad=@($report.Checks|Where-Object {$_.Name -and !$_.OK}|ForEach-Object {$_.Name})
-                foreach($x in @(@('YouTube','YouTube*'),@('Discord','Discord*'))){Tell $x[0] ([int](@($bad|Where-Object {$_ -like $x[1]}).Count -eq 0))}
+            $color='green';$title='Включено';$primary='Disable';$text='Выключить'
+            # Пока комплект справляется сам, пользователю знать нечего.
+            switch([string]$report.Result){
+                'NOT_FOUND'{$color='orange';$title='Сайты не открываются';$detail=if(@($report.DnsBlocked|Where-Object {$_}).Count){'Смените DNS: «Ещё» → «Расширенное меню».'}else{'Подбор повторится автоматически.'}}
+                'OFFLINE'{$color='orange';$title='Нет интернета'}
+                'FAILED'{$color='orange';$x=Explain ([string]$report.Error);$title=$x.Title;$detail=$x.Advice}
             }
         }
         $have=ConvertTo-Version $r.Version;$mine=ConvertTo-Version $SuiteVersion
@@ -379,11 +368,11 @@ try{
         'Status'{Show-Status}
         'Install'{Install-Suite;$done='Установлено'}
         'Remove'{Remove-Suite;$done='Удалено. Списки и отчёты сохранены'}
-        'Enable'{Set-Enabled $true;$done='Защита включена'}
-        'Disable'{Set-Enabled $false;$done='Защита выключена'}
+        'Enable'{Set-Enabled $true;$done='Включено'}
+        'Disable'{Set-Enabled $false;$done='Выключено'}
         'Update'{$done=Update-Suite}
-        'AutoOn'{Set-AutoUpdate $true;$done='Списки обновляются автоматически'}
-        'AutoOff'{Set-AutoUpdate $false;$done='Автообновление списков выключено'}
+        'AutoOn'{Set-AutoUpdate $true;$done='Автообновление включено'}
+        'AutoOff'{Set-AutoUpdate $false;$done='Автообновление выключено'}
         'Force'{Assert-Installed;Invoke-Controller 'Force';if($controllerExit){$exit=1}else{$done='Подбор завершён'}}
         'Check'{
             $r=Get-Receipt
