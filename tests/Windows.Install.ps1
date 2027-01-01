@@ -195,7 +195,7 @@ switch($Scenario){
     $dl="$env:RUNNER_TEMP\Загрузки (1)";[IO.Compression.ZipFile]::ExtractToDirectory($zip,$dl)
     Check 'archive holds one file' ((@(Get-ChildItem $dl -Recurse|ForEach-Object {$_.Name}) -join ',') -eq 'Zapret2.exe');Write-Host "size: $((Get-Item $zip).Length)"
     Set-Content "$dl\Zapret2.exe" -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
-    function Wait-Window($Process,[string]$Title,[int]$Seconds=150){
+    function Wait-Window($Process,[string]$Title,[int]$Seconds=90){
         $seen=@()
         for($i=0;$i -lt $Seconds*2;$i++){
             Start-Sleep -Milliseconds 500;$Process.Refresh();if($Process.HasExited){break};if($Process.MainWindowHandle -eq [IntPtr]::Zero){continue}
@@ -204,14 +204,16 @@ switch($Scenario){
         }
         $script:seen=$seen;$seen[-1] -like "*$Title*"
     }
+    # Проводник для скачанного файла спросил бы «Запустить?»; в CI отвечать некому, поэтому без оболочки
+    function Open-Setup2{$i=New-Object Diagnostics.ProcessStartInfo "$dl\Zapret2.exe";$i.UseShellExecute=$false;[Diagnostics.Process]::Start($i)}
     function Close($Process){$null=$Process.CloseMainWindow();$Process.WaitForExit(20000)}
     # След прошлой оборванной попытки не должен ничего менять
     . "$repo\Adaptive\Engine.ps1";New-ProtectedDirectory $root;Set-Content "$root\InstallReceipt.json" (@{Product=$SuiteProduct;Version='3.1.0';Root=$root;Status='Installing';Replaced=@()}|ConvertTo-Json)
-    $ui=Start-Process "$dl\Zapret2.exe" -PassThru;Check 'installs without a single click' ((Wait-Window $ui 'Включено') -and (Svc).State -eq 'Running' -and (Svc).PathName -like "*$root*")
+    $ui=Open-Setup2;Check 'installs without a single click' ((Wait-Window $ui 'Включено') -and (Svc).State -eq 'Running' -and (Svc).PathName -like "*$root*")
     Check 'no scary words' (!@($seen|Where-Object {$_ -match 'справ|ошибк|поврежд|Не получилось|не заверш'}).Count)
     Check 'closes and cleans up' ((Close $ui) -and !(Test-Path "$env:ProgramFiles\Zapret2Setup-*"))
     # Повторный запуск ничего не переустанавливает
-    $was=(Get-Content "$root\InstallReceipt.json" -Raw|ConvertFrom-Json).UpdatedUtc;$ui=Start-Process "$dl\Zapret2.exe" -PassThru
+    $was=(Get-Content "$root\InstallReceipt.json" -Raw|ConvertFrom-Json).UpdatedUtc;$ui=Open-Setup2
     Check 'second run just shows state' ((Wait-Window $ui 'Включено') -and (Get-Content "$root\InstallReceipt.json" -Raw|ConvertFrom-Json).UpdatedUtc -eq $was);$null=Close $ui
     # Ярлык при остановленной службе: программа чинит себя без вопросов
     $null=Disable-ScheduledTask Zapret2Suite-Recovery;$null=Disable-ScheduledTask Zapret2Suite-AutoProfile;Stop-Service winws2 -Force;& sc.exe delete winws2|Out-Null
