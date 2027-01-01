@@ -49,7 +49,7 @@ function Get-Conflicts{
 # Всё, что отключаем, сначала записываем в квитанцию: удаление вернёт как было.
 function Disable-Conflicts($Conflicts,$Receipt){
     $sc=Join-Path $SuiteSystem 'sc.exe'
-    $Receipt.Replaced=@(@($Receipt.Replaced|Where-Object {$_})+
+    $Receipt.Replaced=@(@($Receipt.Replaced|Where-Object {$_.Kind})+
         @($Conflicts.Tasks|ForEach-Object {[pscustomobject]@{Kind='Task';Name=$_.TaskName;Path=$_.TaskPath}})+
         @($Conflicts.Services|ForEach-Object {[pscustomobject]@{Kind='Service';Name=$_.Name;PathName=$_.PathName;DisplayName=$_.DisplayName;StartMode=$_.StartMode;Running=($_.State -ne 'Stopped');Strategy=$(if($_.Name -eq 'winws2'){Get-Strategy}else{''})}}))
     Save-Receipt $Receipt $Receipt.Status
@@ -64,7 +64,7 @@ function Disable-Conflicts($Conflicts,$Receipt){
     $left=@((Get-Conflicts).Names);if($left.Count){Fail 'CONFLICT' ($left -join ', ')}
 }
 function Restore-Replaced($Receipt){
-    foreach($x in @($Receipt.Replaced|Where-Object {$_})){
+    foreach($x in @($Receipt.Replaced|Where-Object {$_.Kind})){
         try{
             if($x.Kind -eq 'Task'){$null=Enable-ScheduledTask -TaskName $x.Name -TaskPath $x.Path;continue}
             $start=@{Auto='Automatic';Manual='Manual'}[[string]$x.StartMode];if(!$start){$start='Disabled'}
@@ -168,7 +168,7 @@ function Install-Suite{
 
         Step 3 $total 'Копирую файлы'
         New-ProtectedDirectory $root;$fresh=$true
-        $replaced=if($previous){@($previous.Replaced|Where-Object {$_})}else{@()}
+        $replaced=@(if($previous){$previous.Replaced|Where-Object {$_.Kind}})
         $receipt=[pscustomobject]@{Product=$SuiteProduct;Version=$SuiteVersion;Root=$root;Status='Installing';Enabled=$true;Replaced=$replaced;UpdatedUtc=''}
         Save-Receipt $receipt 'Installing'
         Copy-Package $source $root $package -Installed:$inside
@@ -214,7 +214,7 @@ function Install-Suite{
                     foreach($t in Get-RootTasks){Start-ScheduledTask -TaskName $t.TaskName -TaskPath '\' -ErrorAction SilentlyContinue}
                 }
             }
-            if($receipt -and $conflicts.Names.Count){$receipt.Replaced=@($receipt.Replaced|Where-Object {$_}|Select-Object -Skip $replaced.Count);Restore-Replaced $receipt}
+            if($receipt -and $conflicts.Names.Count){$receipt.Replaced=@($receipt.Replaced|Where-Object {$_.Kind}|Select-Object -Skip $replaced.Count);Restore-Replaced $receipt}
         }catch{Say ('Откат выполнен не полностью: '+$_.Exception.Message)}
         throw [InvalidOperationException]::new($reason)
     }finally{if($stage){try{Remove-Tree $stage}catch{}}}

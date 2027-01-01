@@ -8,7 +8,7 @@ $root="$env:ProgramFiles\Zapret2AdaptiveSuite";$script:bad=0;$script:out=@();$re
 function Run([string]$Mode,[string[]]$Extra=@(),[string]$From=$Package){
     Write-Host "::group::$Mode $Extra";$t=[Diagnostics.Stopwatch]::StartNew()
     $script:out=@(& $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$From\Install.ps1" -Mode $Mode @Extra 2>&1|ForEach-Object {"$_"});$script:code=$LASTEXITCODE
-    $script:out|ForEach-Object {Write-Host $_};Write-Host "exit=$code time=$([int]$t.Elapsed.TotalSeconds)s";Write-Host '::endgroup::'
+    $script:out|ForEach-Object {Write-Host $_;if($_ -match 'Не удалось вернуть|не полностью:|не перенесены|UNEXPECTED'){$script:bad++;Write-Host "::error::FAIL неожиданное сообщение: $_"}};Write-Host "exit=$code time=$([int]$t.Elapsed.TotalSeconds)s";Write-Host '::endgroup::'
 }
 function Check([string]$Name,$Ok){if($Ok){Write-Host "ok   $Name"}else{$script:bad++;Write-Host "::error::FAIL $Name"}}
 function Has([string]$Text){[bool]@($script:out|Where-Object {$_.Contains($Text)}).Count}
