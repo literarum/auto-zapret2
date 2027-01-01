@@ -16,8 +16,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Zapret2 Adaptive Suite")]
 [assembly: AssemblyProduct("Zapret2 Adaptive Suite")]
-[assembly: AssemblyVersion("3.1.0.0")]
-[assembly: AssemblyFileVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.1.1.0")]
+[assembly: AssemblyFileVersion("3.1.1.0")]
 
 static class Launcher {
     [STAThread] static int Main(string[] args) {
@@ -245,7 +245,7 @@ sealed class PanelWindow : Form {
             MessageBox.Show(this, "Дождитесь завершения.", "Zapret2", MessageBoxButtons.OK, MessageBoxIcon.Information);
         };
         poll.Tick += delegate { Poll(); }; Activated += delegate { if ((DateTime.UtcNow - refreshed).TotalSeconds > 10) Poll(); };
-        Shown += async delegate { await Work("Status", ""); poll.Start(); if (autoMode != null) Start(autoMode); };
+        Shown += async delegate { await Work("Status"); poll.Start(); if (autoMode != null) Start(autoMode); };
         Fit();
     }
 
@@ -275,13 +275,9 @@ sealed class PanelWindow : Form {
         if (mode == "Remove" && MessageBox.Show(this, "Удалить Zapret2?", "Zapret2", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         if (mode == "Force" && MessageBox.Show(this, "Подбор займёт до 5 минут, связь будет прерываться. Начать?", "Zapret2", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         hold = false;
-        var r = await Work(mode, "");
-        string conflict;
-        if (r.Code == "CONFLICT" && r.State.TryGetValue("conflict", out conflict)
-            && MessageBox.Show(this, "Уже работает другая программа обхода:\r\n" + conflict + "\r\n\r\nОтключить её?",
-                "Zapret2", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) r = await Work(mode, " -TakeOver");
+        var r = await Work(mode);
         if (mode == "Update" && r.Code == null && (r.Done ?? "").StartsWith("Обновлено")) { Restart = true; Close(); return; }
-        await Work("Status", "");
+        await Work("Status");
         // Итог операции показываем поверх нового состояния и не затираем его опросом.
         if (r.Code != null) { hold = true; Problem(r); } else if (mode == "Update") { Detail(r.Done); Fit(); }
     }
@@ -313,18 +309,18 @@ sealed class PanelWindow : Form {
     async void Poll() {
         if (running || polling || hold || !Visible || WindowState == FormWindowState.Minimized || menu.Visible) return;
         polling = true; var r = new Answer();
-        try { await Task.Run(() => Execute("Status", "", r, true)); if (!running && !hold && !IsDisposed && r.State.Count > 0) ShowState(r); }
+        try { await Task.Run(() => Execute("Status", r, true)); if (!running && !hold && !IsDisposed && r.State.Count > 0) ShowState(r); }
         catch (Exception) { }
         finally { polling = false; }
     }
 
-    async Task<Answer> Work(string mode, string extra) {
+    async Task<Answer> Work(string mode) {
         var r = new Answer(); bool status = mode == "Status";
         running = true; primary.Enabled = second.Enabled = more.Enabled = false;
         if (!status) { badge.Set(Ui.Accent, "busy"); title.Text = Busy(mode); Detail(""); Append("--- " + mode + " ---"); }
         bar.Visible = true; bar.Set(-1); Fit();
         try {
-            int code = await Task.Run(() => Execute(mode, extra, r, false));
+            int code = await Task.Run(() => Execute(mode, r, false));
             if (code != 0 && r.Code == null) {
                 r.Code = "START"; r.Title = "Не удалось выполнить операцию";
                 r.Advice = "Возможно, запуск сценариев PowerShell запрещён политикой Windows. Код " + code + ". Причина записана в журнале: «Ещё» → «Журнал».";
@@ -338,12 +334,12 @@ sealed class PanelWindow : Form {
         return r;
     }
 
-    int Execute(string mode, string extra, Answer r, bool quiet) {
+    int Execute(string mode, Answer r, bool quiet) {
         string ps = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         // Bypass действует только на этот процесс: скачанные файлы помечены Windows и иначе
         // не запустятся. Целостность комплекта проверяет сам Install.ps1 по SHA-256.
         var si = new ProcessStartInfo(ps, "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"" + Path.Combine(source, "Install.ps1")
-            + "\" -Mode " + mode + " -HostPid " + Process.GetCurrentProcess().Id + extra) {
+            + "\" -Mode " + mode + " -HostPid " + Process.GetCurrentProcess().Id) {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory,
             RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };

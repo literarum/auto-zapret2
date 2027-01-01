@@ -1,6 +1,5 @@
 ﻿param(
     [ValidateSet('Status','Install','Check','Test','Force','Update','AutoOn','AutoOff','Enable','Disable','Remove','Menu','Reports')][string]$Mode='Status',
-    [switch]$TakeOver,      # согласие временно отключить другую программу обхода
     [string]$Feed='',       # только для тестов: ответ GitHub из файла
     [int]$HostPid=0         # процесс Launcher, который нельзя закрывать
 )
@@ -41,32 +40,86 @@ function Save-Receipt($Receipt,[string]$Status){$Receipt.Status=$Status;$Receipt
 function Get-Conflicts{
     $prefix=$root+'\'
     # Имя winws2 нужно нам самим, поэтому чужая служба мешает даже остановленной.
-    $services=@(Get-CimInstance Win32_Service|Where-Object {$_.Name -in @('winws2','winws1','winws','zapret','zapret2','GoodbyeDPI') -and !(Test-OwnService $_ $P) -and ($_.Name -eq 'winws2' -or $_.State -ne 'Stopped' -or $_.StartMode -eq 'Auto')})
-    $processes=@(Get-CimInstance Win32_Process -Filter "Name='winws2.exe' OR Name='winws.exe' OR Name='goodbyedpi.exe'"|Where-Object {!$_.ExecutablePath -or !$_.ExecutablePath.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)})
-    $tasks=@(Get-ScheduledTask|Where-Object {$_.TaskName -like 'Zapret2-AutoProfile*' -and $_.State -ne 'Disabled'})
-    [pscustomobject]@{Services=$services;Processes=$processes;Tasks=$tasks;Names=@(@($services|ForEach-Object {'служба '+$_.Name})+@($processes|ForEach-Object {'программа '+$_.Name})+@($tasks|ForEach-Object {'задание '+$_.TaskName})|Select-Object -Unique)}
+    $services=@(Get-CimInstance Win32_Service|Where-Object {!(Test-OwnService $_ $P) -and ($_.Name -eq 'winws2' -or (($_.State -ne 'Stopped' -or $_.StartMode -ne 'Disabled') -and (Test-ForeignText ($_.Name+' '+$_.PathName) $root)))})
+    $processes=@(Get-CimInstance Win32_Process|Where-Object {$_.Name -match '^(winws\d?|ciadpi|goodbyedpi.*|byedpi.*|spoofdpi.*|zapret.*)\.exe$' -and !([string]$_.ExecutablePath).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)})
+    $tasks=@(Get-ScheduledTask|Where-Object {
+        $_.State -ne 'Disabled' -and $_.TaskName -notlike 'Zapret2Suite-*' -and ($_.TaskName -like 'Zapret2-AutoProfile*' -or
+        (Test-ForeignText ($_.TaskName+' '+(@($_.Actions|ForEach-Object {[string]$_.Execute+' '+$_.Arguments}) -join ' ')) $root))})
+    $startups=@(Get-Startups)
+    [pscustomobject]@{Services=$services;Processes=$processes;Tasks=$tasks;Startups=$startups;Names=@(@($services|ForEach-Object {'служба '+$_.Name})+@($processes|ForEach-Object {'программа '+$_.Name})+@($tasks|ForEach-Object {'задание '+$_.TaskName})+@($startups|ForEach-Object {'автозапуск '+$_.Name})|Select-Object -Unique)}
 }
-# Всё, что отключаем, сначала записываем в квитанцию: удаление вернёт как было.
+# Автозапуск всех вошедших пользователей: раздел Run и папка «Автозагрузка».
+# Key - где Windows хранит переключатель автозапуска (тот же, что в диспетчере задач).
+function Get-Startups{
+    $cv='Microsoft\Windows\CurrentVersion';$ap=$cv+'\Explorer\StartupApproved\'
+    $runs=@(,@("HKEY_LOCAL_MACHINE\SOFTWARE\$cv\Run","HKEY_LOCAL_MACHINE\SOFTWARE\${ap}Run"))+@(,@("HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\$cv\Run","HKEY_LOCAL_MACHINE\SOFTWARE\${ap}Run32"))
+    $dirs=@(,@([Environment]::GetFolderPath('CommonStartup'),"HKEY_LOCAL_MACHINE\SOFTWARE\${ap}StartupFolder"))
+    foreach($sid in @([Microsoft.Win32.Registry]::Users.GetSubKeyNames()|Where-Object {$_ -match '^S-1-(5-21|12-1)-[\d-]+$'})){
+        $u="HKEY_USERS\$sid\Software"
+        $runs+=@(,@("$u\$cv\Run","$u\${ap}Run"))
+        $dirs+=@(,@([string][Microsoft.Win32.Registry]::GetValue("$u\$cv\Explorer\Shell Folders",'Startup',''),"$u\${ap}StartupFolder"))
+    }
+    $found=@()
+    foreach($r in $runs){
+        $item=Get-Item -LiteralPath ('Registry::'+$r[0]) -ErrorAction SilentlyContinue;if(!$item){continue}
+        foreach($n in $item.GetValueNames()){if($n){$found+=@([pscustomobject]@{Key=$r[1];Name=$n;Text=($n+' '+$item.GetValue($n))})}}
+    }
+    $ws=New-Object -ComObject WScript.Shell
+    foreach($d in $dirs){
+        if(!$d[0] -or ![IO.Directory]::Exists($d[0])){continue}
+        foreach($f in Get-ChildItem -LiteralPath $d[0] -File -ErrorAction SilentlyContinue){
+            $text=$f.Name
+            try{
+                if($f.Extension -eq '.lnk'){$l=$ws.CreateShortcut($f.FullName);$text+=' '+$l.TargetPath+' '+$l.Arguments}
+                elseif($f.Extension -in @('.bat','.cmd','.vbs','.js','.ps1') -and $f.Length -lt 64KB){$text+=' '+[IO.File]::ReadAllText($f.FullName)}
+            }catch{}
+            $found+=@([pscustomobject]@{Key=$d[1];Name=$f.Name;Text=$text})
+        }
+    }
+    foreach($x in $found){
+        if(!(Test-ForeignText $x.Text $root)){continue}
+        $b=[Microsoft.Win32.Registry]::GetValue($x.Key,$x.Name,$null)
+        if($b -and ($b[0] -band 1)){continue}   # уже отключён
+        [pscustomobject]@{Key=$x.Key;Name=$x.Name;Old=$(if($b){[Convert]::ToBase64String($b)}else{''})}
+    }
+}
+function Set-Startup([string]$Key,[string]$Name,[byte[]]$Value){[Microsoft.Win32.Registry]::SetValue($Key,$Name,$Value,[Microsoft.Win32.RegistryValueKind]::Binary)}
+# Другие программы обхода полностью останавливаются и убираются из автозапуска. Их файлы не
+# трогаем. Всё, что отключаем, сначала записываем в квитанцию: откат и удаление вернут как было.
 function Disable-Conflicts($Conflicts,$Receipt){
     $sc=Join-Path $SuiteSystem 'sc.exe'
     $Receipt.Replaced=@(@($Receipt.Replaced|Where-Object {$_.Kind})+
         @($Conflicts.Tasks|ForEach-Object {[pscustomobject]@{Kind='Task';Name=$_.TaskName;Path=$_.TaskPath}})+
+        @($Conflicts.Startups|ForEach-Object {[pscustomobject]@{Kind='Startup';Name=$_.Name;Key=$_.Key;Old=$_.Old}})+
         @($Conflicts.Services|ForEach-Object {[pscustomobject]@{Kind='Service';Name=$_.Name;PathName=$_.PathName;DisplayName=$_.DisplayName;StartMode=$_.StartMode;Running=($_.State -ne 'Stopped');Strategy=$(if($_.Name -eq 'winws2'){Get-Strategy}else{''})}}))
     Save-Receipt $Receipt $Receipt.Status
-    foreach($t in $Conflicts.Tasks){$null=Disable-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath;Stop-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -ErrorAction SilentlyContinue}
+    Say ('Отключаю: '+($Conflicts.Names -join ', '))
+    # Сначала всё, что могло бы запустить программу снова, затем она сама.
+    foreach($t in $Conflicts.Tasks){try{$null=Disable-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -ErrorAction Stop;Stop-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -ErrorAction SilentlyContinue}catch{Say ('Задание '+$t.TaskName+': '+$_.Exception.Message)}}
+    foreach($x in $Conflicts.Startups){try{Set-Startup $x.Key $x.Name ([byte[]](@(3,0,0,0)+[BitConverter]::GetBytes([DateTime]::UtcNow.ToFileTimeUtc())))}catch{Say ('Автозапуск '+$x.Name+': '+$_.Exception.Message)}}
     foreach($s in $Conflicts.Services){
-        Say ('Отключаю службу '+$s.Name)
+        if($s.Name -ne 'winws2'){Set-Service -Name $s.Name -StartupType Disabled -ErrorAction SilentlyContinue}
         Stop-Service -Name $s.Name -Force -ErrorAction SilentlyContinue
-        if($s.Name -eq 'winws2'){& $sc delete winws2|Out-Null}else{Set-Service -Name $s.Name -StartupType Disabled}
+        if($s.Name -eq 'winws2'){& $sc delete winws2|Out-Null}
     }
-    foreach($x in $Conflicts.Processes){Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue}
-    for($i=0;$i -lt 25 -and (Get-Conflicts).Names.Count;$i++){Start-Sleep -Milliseconds 400}
-    $left=@((Get-Conflicts).Names);if($left.Count){Fail 'CONFLICT' ($left -join ', ')}
+    $now=$Conflicts
+    for($i=0;$i -lt 25;$i++){
+        foreach($x in $now.Processes){Stop-Process -Id $x.ProcessId -Force -ErrorAction SilentlyContinue}
+        Start-Sleep -Milliseconds 400;$now=Get-Conflicts
+        if(!($now.Services.Count+$now.Processes.Count)){break}
+    }
+    if($now.Services.Count+$now.Processes.Count){Fail 'CONFLICT' ($now.Names -join ', ')}
+    # Загруженный старый драйвер мешает нашему. Драйверы посторонних программ не трогаем.
+    foreach($d in @(Get-CimInstance Win32_SystemDriver -Filter "Name LIKE 'WinDivert%'")){
+        $path=Get-DriverPath $d;$dir=Split-Path -Parent $path
+        if((Test-ForeignText $path $root) -or @($Conflicts.Processes|Where-Object {$_.ExecutablePath -and (Split-Path -Parent $_.ExecutablePath) -ieq $dir}).Count){Stop-SuiteDriver $dir}
+    }
 }
 function Restore-Replaced($Receipt){
     foreach($x in @($Receipt.Replaced|Where-Object {$_.Kind})){
         try{
-            if($x.Kind -eq 'Task'){$null=Enable-ScheduledTask -TaskName $x.Name -TaskPath $x.Path;continue}
+            if($x.Kind -eq 'Task'){$null=Enable-ScheduledTask -TaskName $x.Name -TaskPath $x.Path -ErrorAction Stop;continue}
+            if($x.Kind -eq 'Startup'){Set-Startup $x.Key $x.Name $(if($x.Old){[Convert]::FromBase64String($x.Old)}else{[byte[]](2,0,0,0,0,0,0,0,0,0,0,0)});continue}
             $start=@{Auto='Automatic';Manual='Manual'}[[string]$x.StartMode];if(!$start){$start='Disabled'}
             if($x.Name -eq 'winws2'){
                 for($i=0;$i -lt 20 -and (Get-SuiteService);$i++){Start-Sleep -Milliseconds 500}
@@ -152,7 +205,6 @@ function Install-Suite{
     $package=Read-Package $source -Installed:$inside
     Say ('Файлов проверено: '+@($package.Files).Count)
     $conflicts=Get-Conflicts
-    if($conflicts.Names.Count -and !$TakeOver){Tell 'conflict' ($conflicts.Names -join ', ');Fail 'CONFLICT' ($conflicts.Names -join ', ')}
     try{
         Step 2 $total 'Готовлю место'
         if($inside){
@@ -185,7 +237,7 @@ function Install-Suite{
         Say ('Готово стратегий: '+@($manifest.Profiles).Count)
 
         Step 5 $total 'Настраиваю службу'
-        if($conflicts.Names.Count){Disable-Conflicts $conflicts $receipt}
+        if($conflicts.Names.Count -and !$off){Disable-Conflicts $conflicts $receipt}
         # Если обновление застало подбор, берём исходную стратегию, а не пробную.
         $j=Read-JsonOrNull (Join-Path $old 'Adaptive\Recovery.json');$name=if($j){[string]$j.Strategy}else{Get-Strategy}
         $first=@(@($manifest.Profiles|Where-Object Name -eq $name)+@($manifest.Profiles|Where-Object Name -eq $SuiteDefaultProfile))[0]
@@ -223,7 +275,7 @@ function Install-Suite{
                     foreach($t in Get-RootTasks){Start-ScheduledTask -TaskName $t.TaskName -TaskPath '\' -ErrorAction SilentlyContinue}
                 }
             }
-            if($receipt -and $conflicts.Names.Count){$receipt.Replaced=@($receipt.Replaced|Where-Object {$_.Kind}|Select-Object -Skip $replaced.Count);Restore-Replaced $receipt}
+            if($receipt -and $conflicts.Names.Count -and !$off){$receipt.Replaced=@($receipt.Replaced|Where-Object {$_.Kind}|Select-Object -Skip $replaced.Count);Restore-Replaced $receipt}
         }catch{Say ('Откат выполнен не полностью: '+$_.Exception.Message)}
         throw [InvalidOperationException]::new($reason)
     }finally{if($stage){try{Remove-Tree $stage}catch{}}}
@@ -318,7 +370,7 @@ function Set-Enabled([bool]$On){
     $r=Get-Receipt;if(!$r -or $r.Status -ne 'Installed'){Fail 'NOT_INSTALLED'}
     if(!(Get-OwnService $P)){Fail 'INSTALL_DAMAGED' 'нет службы'}
     if($On){
-        Assert-NoForeignEngine $P
+        $c=Get-Conflicts;if($c.Names.Count){Disable-Conflicts $c $r}
         Set-SuiteServiceStart Automatic;Start-SuiteService $P
         $r|Add-Member Enabled $true -Force;Save-Receipt $r 'Installed';Set-SuiteTasks $true
         Start-ScheduledTask -TaskName 'Zapret2Suite-AutoProfile' -TaskPath '\' -ErrorAction SilentlyContinue

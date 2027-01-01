@@ -99,6 +99,16 @@ $server=[PowerShell]::Create().AddScript({param($port)
 if(!$env:WINDIR){$SuiteCurl='curl'}
 $got=@(Test-Transfer @('big','short','stall'|ForEach-Object {[pscustomobject]@{Name=$_;Url="http://127.0.0.1:$port/$_"}}))
 Check 'transfer' (($got|ForEach-Object {$_.Name+'='+$_.OK}) -join ',') 'big=True,short=True,stall=False'
+# Русская Windows: системная учётная запись называется «СИСТЕМА»
+$P=[pscustomobject]@{Controller='C:\Suite\Adaptive\Controller.ps1'};$sid='S-1-5-18'
+function Get-ScheduledTask{[CmdletBinding()]param($TaskName,$TaskPath)[pscustomobject]@{TaskName=$TaskName;TaskPath='\';Principal=[pscustomobject]@{UserId='СИСТЕМА'};Actions=@([pscustomobject]@{Execute=$SuitePowerShell;Arguments=(Get-TaskArguments $P 'Run')})}}
+function Export-ScheduledTask{[CmdletBinding()]param($TaskName,$TaskPath)"<?xml version=`"1.0`"?><Task xmlns=`"http://schemas.microsoft.com/windows/2004/02/mit/task`"><Principals><Principal id=`"Author`"><UserId>$sid</UserId></Principal></Principals></Task>"}
+Check 'localized SYSTEM accepted' ($null -ne (Get-OwnTask $P $SuiteTasks[1])) 'True'
+$sid='S-1-5-21-1-2-3-500';Check 'other account refused' ($null -eq (Get-OwnTask $P $SuiteTasks[1])) 'True'
+Remove-Item Function:Get-ScheduledTask,Function:Export-ScheduledTask
+# Другие программы обхода
+foreach($x in 'C:\x\winws.exe --wf','zapret','GoodbyeDPI','D:\Запрет\general.bat','"C:\a\winws2.exe" @x','ciadpi.exe -p 1'){Check "foreign $x" (Test-ForeignText $x 'C:\Suite') 'True'}
+foreach($x in '"C:\Suite\Zapret2\bin\winws2.exe" @x','C:\Program Files\Discord\Update.exe','OneDrive','showinwsx.exe'){Check "not foreign $x" (Test-ForeignText $x 'C:\Suite') 'False'}
 # Состояние и атомарная запись
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ('z2-'+[guid]::NewGuid().ToString('N'));[void][IO.Directory]::CreateDirectory($tmp)
 try{
