@@ -1,4 +1,4 @@
-# Собирает Launcher.exe и PackageManifest.json. Работает в Windows (csc из .NET Framework)
+﻿# Собирает Launcher.exe и PackageManifest.json. Работает в Windows (csc из .NET Framework)
 # и в Linux/macOS (mcs из Mono). -Zip дополнительно создаёт архив для раздачи.
 param([string]$Zip,[switch]$SkipLauncher)
 $ErrorActionPreference='Stop'
