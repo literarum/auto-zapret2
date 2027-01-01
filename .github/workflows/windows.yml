@@ -32,7 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        scenario: [basic, upgrade, scan, rollback, foreign, update, heal]
+        scenario: [basic, upgrade, scan, rollback, foreign, update, heal, setup]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -41,9 +41,10 @@ jobs:
         run: |
           $pkg="$env:RUNNER_TEMP\Мой комплект (1)"; Copy-Item package $pkg -Recurse
           .\tests\Windows.Install.ps1 -Package $pkg -Scenario ${{ matrix.scenario }}
-  # Тег vX.Y.Z после всех проверок становится выпуском, который увидят установленные копии.
+  # Новая $SuiteVersion в main после всех проверок сама становится выпуском,
+  # который увидят установленные копии.
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [logic, install]
     runs-on: windows-2025
     timeout-minutes: 10
@@ -55,10 +56,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $ErrorActionPreference='Stop'
           . .\package\Adaptive\Engine.ps1
-          if($env:GITHUB_REF_NAME -ne "v$SuiteVersion"){throw "tag $env:GITHUB_REF_NAME, package $SuiteVersion"}
-          $zip="Zapret2_Adaptive_Suite_$SuiteVersion.zip"
-          .\build\Build.ps1 -SkipLauncher -Zip "$PWD\$zip"
-          gh release create $env:GITHUB_REF_NAME $zip --title "Zapret2 Adaptive Suite $SuiteVersion" --generate-notes
+          $known=@(gh release list --limit 100 --json tagName --jq '.[].tagName');if($LASTEXITCODE){exit 1}
+          if($known -contains "v$SuiteVersion"){Write-Host "v$SuiteVersion is already published";exit 0}
+          .\build\Build.ps1 -SkipLauncher -Zip "$PWD\Zapret2.zip"
+          gh release create "v$SuiteVersion" Zapret2.zip --target $env:GITHUB_SHA --title "Zapret2 $SuiteVersion" --notes "Скачайте Zapret2.zip и откройте Zapret2.exe."
           exit $LASTEXITCODE

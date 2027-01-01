@@ -1,9 +1,9 @@
 {
   "Schema": 1,
   "Product": "Zapret2AdaptiveSuite",
-  "Version": "3.1.1",
+  "Version": "3.2.0",
   "BundleVersion": "0.4.6",
-  "CreatedUtc": "2027-01-01T16:08:52 UTC",
+  "CreatedUtc": "2027-01-01T16:18:50 UTC",
   "Files": [
     {
       "Path": "Adaptive\\Controller.ps1",
@@ -12,23 +12,23 @@
     },
     {
       "Path": "Adaptive\\Engine.ps1",
-      "Hash": "0DAC8EE6627F8E7547B21451AC3C5705A48975D3AA6A1FF1A6C299FAA2A45EAA",
-      "Bytes": 46350
+      "Hash": "6EFBD1E96BC806B10D4CC24665812FD176E26C353FE07087CC4E9BEF487C0ED9",
+      "Bytes": 45638
     },
     {
       "Path": "Install.ps1",
-      "Hash": "3BBBAE2A5B75F16417F0534D33243BCBD7A8DB8A6F397B93ABC7D29231430633",
-      "Bytes": 34229
+      "Hash": "79C3E185A7CB7A96578E8DE3E5471EB2F1C067413676A1FD29BB2AC4FC185B49",
+      "Bytes": 35561
     },
     {
       "Path": "Launcher.exe",
-      "Hash": "F3D7832A371C4F577EE4FA39512691B18076C7B0B4FB1D685929D07A3E5E5EC0",
-      "Bytes": 395264
+      "Hash": "F82DC804C503993EC6ED19C1335BF4A3C646101B9F82829FCD0B825837A225A1",
+      "Bytes": 397824
     },
     {
       "Path": "README_RU.txt",
-      "Hash": "42C563B1E76BA46B57E3618EC33293D802DE072E41F3C6A8574EEB5755C5FB48",
-      "Bytes": 2760
+      "Hash": "0E08765EFDBAC72967A577A77A47973C325F821521C04DA596C8FFC007E7AB90",
+      "Bytes": 2704
     },
     {
       "Path": "Zapret2\\.service\\hosts",

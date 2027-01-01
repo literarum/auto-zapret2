@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -16,15 +17,18 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Zapret2 Adaptive Suite")]
 [assembly: AssemblyProduct("Zapret2 Adaptive Suite")]
-[assembly: AssemblyVersion("3.1.1.0")]
-[assembly: AssemblyFileVersion("3.1.1.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyFileVersion("3.2.0.0")]
 
 static class Launcher {
     [STAThread] static int Main(string[] args) {
         string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
         string arg = args.Length == 1 ? args[0] : "";
         if (args.Length > 1) return 2;
-        bool complete = File.Exists(Path.Combine(dir, "Install.ps1")) && File.Exists(Path.Combine(dir, "Adaptive", "Engine.ps1"))
+        // Установщик Zapret2.exe - это же окно, внутри которого лежит комплект.
+        bool setup = Setup.Exists;
+        if (setup) dir = Setup.NewFolder();
+        bool complete = setup || File.Exists(Path.Combine(dir, "Install.ps1")) && File.Exists(Path.Combine(dir, "Adaptive", "Engine.ps1"))
             && File.Exists(Path.Combine(dir, "Zapret2", "bin", "winws2.exe"));
         if (arg == "--self-test") return complete ? 0 : 2;
         string mode;
@@ -39,8 +43,7 @@ static class Launcher {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         if (!complete) {
-            // Частый случай: Launcher.exe запустили прямо из архива.
-            MessageBox.Show("Сначала распакуйте архив целиком, затем запустите Launcher.exe из распакованной папки.\r\n\r\nЕсли архив распакован, проверьте журнал антивируса: он мог изолировать файл winws2.exe.",
+            MessageBox.Show("Часть файлов программы отсутствует. Скачайте Zapret2 заново.",
                 "Zapret2", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 2;
         }
@@ -52,13 +55,38 @@ static class Launcher {
             }
             // Не удерживаем папку установки: иначе её нельзя обновить или удалить.
             Environment.CurrentDirectory = Environment.SystemDirectory;
-            var window = new PanelWindow(dir, mode);
+            var window = new PanelWindow(dir, mode, setup);
             Application.Run(window);
             restart = window.Restart;
+            if (setup) Setup.Remove(dir);
         }
         // После обновления открываем окно новой версии. Права администратора уже есть.
-        if (restart) Process.Start(Path.Combine(dir, "Launcher.exe"));
+        if (restart) Process.Start(Path.Combine(setup ? Setup.Installed : dir, "Launcher.exe"));
         return 0;
+    }
+}
+
+// Комплект внутри Zapret2.exe. Распаковывается в Program Files: писать туда может только
+// администратор, поэтому подменить файлы перед запуском обычная программа не сможет.
+static class Setup {
+    static readonly string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+    public static readonly string Installed = Path.Combine(programs, "Zapret2AdaptiveSuite");
+    public static bool Exists { get { return Assembly.GetExecutingAssembly().GetManifestResourceInfo("package") != null; } }
+    public static string NewFolder() { return Path.Combine(programs, "Zapret2Setup-" + Guid.NewGuid().ToString("N")); }
+    public static void Unpack(string dir) {
+        // Остатки установщика, который закрыли аварийно.
+        foreach (string old in Directory.GetDirectories(programs, "Zapret2Setup-*")) Remove(old);
+        string root = Directory.CreateDirectory(dir).FullName + Path.DirectorySeparatorChar;
+        using (var zip = new ZipArchive(Assembly.GetExecutingAssembly().GetManifestResourceStream("package"), ZipArchiveMode.Read))
+            foreach (var e in zip.Entries) {
+                string to = Path.GetFullPath(Path.Combine(root, e.FullName.Replace('/', Path.DirectorySeparatorChar)));
+                if (!to.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(e.FullName);
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                using (var a = e.Open()) using (var b = File.Create(to)) a.CopyTo(b);
+            }
+    }
+    public static void Remove(string dir) {
+        for (int i = 0; i < 10 && Directory.Exists(dir); i++) try { Directory.Delete(dir, true); } catch (Exception) { Thread.Sleep(300); }
     }
 }
 
@@ -198,12 +226,13 @@ sealed class PanelWindow : Form {
     readonly ToolStripSeparator line1 = new ToolStripSeparator(), line2 = new ToolStripSeparator();
     readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 60000 };
     string action = "Install", secondAction = "Force";
+    readonly bool setup;
     bool running, polling, hold, autoOn = true;
     DateTime refreshed;
     public bool Restart;
 
-    public PanelWindow(string dir, string mode) {
-        source = dir; autoMode = mode;
+    public PanelWindow(string dir, string mode, bool isSetup) {
+        source = dir; autoMode = mode; setup = isSetup;
         AutoScaleMode = AutoScaleMode.None; Text = "Zapret2"; Font = new Font("Segoe UI", 10f); BackColor = Ui.Back; ForeColor = Ui.Ink;
         StartPosition = FormStartPosition.CenterScreen; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
@@ -213,7 +242,7 @@ sealed class PanelWindow : Form {
 
         badge.Anchor = AnchorStyles.None; badge.Margin = new Padding(0, 0, 0, Ui.S(12));
         Center(title, new Font("Segoe UI Semibold", 18f), Ui.Ink, 4); Center(detail, Font, Ui.Muted, 16);
-        title.Text = "Проверяю состояние…";
+        title.Text = setup ? Busy("Install") : "Подождите…";
         foreach (var b in new[] { primary, second }) { b.Dock = DockStyle.Fill; b.Height = Ui.S(46); b.Margin = new Padding(0, 0, 0, Ui.S(4)); b.Visible = false; }
         primary.Font = new Font("Segoe UI Semibold", 11f); primary.Accent = true;
         primary.Click += delegate { Start(action); }; second.Click += delegate { Start(secondAction); };
@@ -234,7 +263,7 @@ sealed class PanelWindow : Form {
         rescan = Item("Подобрать заново", delegate { Start("Force"); }); checkUpdate = Item("Проверить обновления", delegate { Start("Update"); });
         auto = Item("Автообновление", delegate { Start(autoOn ? "AutoOff" : "AutoOn"); }); menu.Items.Add(line1);
         showLog = Item("Журнал", delegate { log.Visible = showLog.Checked = !log.Visible; Fit(); }); advanced = Item("Расширенное меню", delegate { Start("Menu"); }); menu.Items.Add(line2);
-        repair = Item("Исправить", delegate { Start("Install"); }); remove = Item("Удалить…", delegate { Start("Remove"); }); version = Item("", null); version.Enabled = false;
+        repair = Item("Переустановить", delegate { Start("Install"); }); remove = Item("Удалить…", delegate { Start("Remove"); }); version = Item("", null); version.Enabled = false;
         if (!Ui.Contrast) foreach (ToolStripItem i in menu.Items) i.ForeColor = Ui.Ink;
         Menu_(false, false, false);
 
@@ -245,8 +274,22 @@ sealed class PanelWindow : Form {
             MessageBox.Show(this, "Дождитесь завершения.", "Zapret2", MessageBoxButtons.OK, MessageBoxIcon.Information);
         };
         poll.Tick += delegate { Poll(); }; Activated += delegate { if ((DateTime.UtcNow - refreshed).TotalSeconds > 10) Poll(); };
-        Shown += async delegate { await Work("Status"); poll.Start(); if (autoMode != null) Start(autoMode); };
+        Shown += delegate { Open_(); };
         Fit();
+    }
+
+    async void Open_() {
+        if (setup) {
+            running = true; badge.Set(Ui.Accent, "busy"); bar.Visible = true; bar.Set(-1); Fit();
+            string error = null;
+            try { await Task.Run(() => Setup.Unpack(source)); } catch (Exception e) { error = e.Message; }
+            running = false; bar.Visible = false;
+            if (error != null) { Append(error); Problem(new Answer { Title = "Не получилось", Advice = "Освободите место на диске или добавьте Zapret2 в исключения антивируса и запустите программу ещё раз." }); return; }
+        }
+        var r = await Work("Status"); poll.Start();
+        // Установщик ставит сразу. Установленная программа, если что-то сломано, чинит себя сама.
+        bool install = r.Get("repair", "") == "1" || setup && r.Get("busy", "") == "" && (r.Get("installed", "0") != "1" || r.Get("update", "") == "1");
+        if (autoMode != null) Start(autoMode); else if (r.Code == null && install) Start("Install");
     }
 
     static void Center(Label l, Font f, Color c, int gap) {
@@ -279,7 +322,7 @@ sealed class PanelWindow : Form {
         if (mode == "Update" && r.Code == null && (r.Done ?? "").StartsWith("Обновлено")) { Restart = true; Close(); return; }
         await Work("Status");
         // Итог операции показываем поверх нового состояния и не затираем его опросом.
-        if (r.Code != null) { hold = true; Problem(r); } else if (mode == "Update") { Detail(r.Done); Fit(); }
+        if (r.Code != null) { hold = true; Problem(r); if (action == "Install") primary.Text = "Повторить"; } else if (mode == "Update") { Detail(r.Done); Fit(); }
     }
 
     void Detail(string text) { detail.Text = text ?? ""; detail.Visible = detail.Text != ""; title.Margin = new Padding(0, 0, 0, Ui.S(detail.Visible ? 4 : 18)); }
@@ -288,6 +331,12 @@ sealed class PanelWindow : Form {
     void ShowState(Answer r) {
         refreshed = DateTime.UtcNow;
         if (r.Code != null) { primary.Visible = second.Visible = false; Problem(r); return; }
+        if (r.Get("busy", "") == "1") {
+            // Установку или обновление ведёт фоновое задание: ждём его конца.
+            badge.Set(Ui.Accent, "busy"); title.Text = r.Get("title", ""); Detail(""); primary.Visible = second.Visible = false; Menu_(false, false, false);
+            poll.Interval = 4000; Fit(); return;
+        }
+        poll.Interval = 60000;
         string color = r.Get("color", "gray");
         badge.Set(color == "green" ? Ui.Green : color == "orange" ? Ui.Orange : color == "red" ? Ui.Red : Ui.Gray, color == "green" ? "ok" : color == "gray" ? "off" : "warn");
         title.Text = r.Get("title", "Zapret2"); Detail(r.Get("detail", "")); badge.AccessibleName = title.Text;
@@ -322,11 +371,11 @@ sealed class PanelWindow : Form {
         try {
             int code = await Task.Run(() => Execute(mode, r, false));
             if (code != 0 && r.Code == null) {
-                r.Code = "START"; r.Title = "Не удалось выполнить операцию";
-                r.Advice = "Возможно, запуск сценариев PowerShell запрещён политикой Windows. Код " + code + ". Причина записана в журнале: «Ещё» → «Журнал».";
+                r.Code = "START"; r.Title = "Не получилось";
+                r.Advice = "Возможно, в Windows запрещён PowerShell. Код " + code + ".";
             }
         } catch (Exception e) {
-            Append(e.Message); r.Code = "START"; r.Title = "Не удалось запустить PowerShell"; r.Advice = e.Message;
+            Append(e.Message); r.Code = "START"; r.Title = "Не получилось"; r.Advice = e.Message;
         } finally {
             running = false; bar.Visible = false; primary.Enabled = second.Enabled = more.Enabled = true;
         }

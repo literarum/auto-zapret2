@@ -75,7 +75,7 @@ foreach($f in 'Install.ps1','Adaptive/Engine.ps1','Adaptive/Controller.ps1'){
 # Обновления: принимается только выпуск нашего репозитория с SHA-256 от GitHub
 foreach($x in @(@('v3.10.2','3.10.2'),@('2.4-portable','2.4.0'),@('','0.0.0'))){Check "version $($x[0])" (ConvertTo-Version $x[0]) $x[1]}
 Check 'version order' ((ConvertTo-Version '3.10.0') -gt (ConvertTo-Version '3.9.9')) 'True'
-function Rel($Tag,$Url,$Digest,$Draft=$false,$Count=1){[pscustomobject]@{tag_name=$Tag;draft=$Draft;prerelease=$false;assets=@(1..$Count|ForEach-Object {[pscustomobject]@{name='Zapret2_Adaptive_Suite_9.zip';browser_download_url=$Url;digest=$Digest;size=1000}})}}
+function Rel($Tag,$Url,$Digest,$Draft=$false,$Count=1){[pscustomobject]@{tag_name=$Tag;draft=$Draft;prerelease=$false;assets=@(1..$Count|ForEach-Object {[pscustomobject]@{name='Zapret2.zip';browser_download_url=$Url;digest=$Digest;size=1000}})}}
 $good='https://github.com/'+$SuiteRepository+'/releases/download/v9.0.0/a.zip';$sha='sha256:'+('a'*64)
 Check 'release ok' (Read-Release (Rel 'v9.0.0' $good $sha)).Version '9.0.0'
 Check 'release other host' ($null -eq (Read-Release (Rel 'v9.0.0' 'https://evil.example/a.zip' $sha))) 'True'
@@ -109,6 +109,8 @@ Remove-Item Function:Get-ScheduledTask,Function:Export-ScheduledTask
 # Другие программы обхода
 foreach($x in 'C:\x\winws.exe --wf','zapret','GoodbyeDPI','D:\Запрет\general.bat','"C:\a\winws2.exe" @x','ciadpi.exe -p 1'){Check "foreign $x" (Test-ForeignText $x 'C:\Suite') 'True'}
 foreach($x in '"C:\Suite\Zapret2\bin\winws2.exe" @x','C:\Program Files\Discord\Update.exe','OneDrive','showinwsx.exe'){Check "not foreign $x" (Test-ForeignText $x 'C:\Suite') 'False'}
+# Пользователя не отправляют «исправлять» и искать внутренние файлы
+foreach($k in $SuiteErrors.Keys){Check "plain words $k" (($SuiteErrors[$k] -join ' ') -match '(?i)исправ|распак|Launcher|комплект|winws|служб[ауы] winws') 'False'}
 # Состояние и атомарная запись
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ('z2-'+[guid]::NewGuid().ToString('N'));[void][IO.Directory]::CreateDirectory($tmp)
 try{

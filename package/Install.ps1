@@ -6,7 +6,7 @@
 $ErrorActionPreference='Stop'
 try{[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)}catch{}
 if(!(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Adaptive\Engine.ps1'))){
-    Write-Host '@FAIL PACKAGE_MISSING|Комплект распакован не полностью|Распакуйте архив целиком и запустите Launcher.exe из распакованной папки.';exit 1
+    Write-Host '@FAIL PACKAGE_MISSING|Файл программы повреждён|Скачайте программу заново.';exit 1
 }
 . (Join-Path $PSScriptRoot 'Adaptive\Engine.ps1')
 $source=$PSScriptRoot
@@ -26,6 +26,7 @@ function Assert-Platform{
 function Assert-Ready{
     if(![IO.File]::Exists($SuiteCurl)){Fail 'CURL'}
     $bfe=Get-Service BFE -ErrorAction SilentlyContinue
+    if($bfe -and $bfe.Status -ne 'Running'){try{Set-Service BFE -StartupType Automatic -ErrorAction Stop;Start-Service BFE -ErrorAction Stop;$bfe.Refresh()}catch{}}
     if(!$bfe -or $bfe.Status -ne 'Running'){Fail 'BFE'}
     if(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))).AvailableFreeSpace -lt 200MB){Fail 'DISK'}
 }
@@ -37,11 +38,16 @@ function Get-Receipt([string]$Path=$root){
 function Save-Receipt($Receipt,[string]$Status){$Receipt.Status=$Status;$Receipt.UpdatedUtc=[DateTime]::UtcNow.ToString('o');Write-Json $P.Receipt $Receipt}
 
 # ---------- Другие программы обхода ----------
+# Наш собственный установщик тоже называется Zapret2.exe.
+function Test-OurSetup($Process){
+    if($HostPid -and $Process.ProcessId -eq $HostPid){return $true}
+    try{[Diagnostics.FileVersionInfo]::GetVersionInfo($Process.ExecutablePath).ProductName -eq 'Zapret2 Adaptive Suite'}catch{$false}
+}
 function Get-Conflicts{
     $prefix=$root+'\'
     # Имя winws2 нужно нам самим, поэтому чужая служба мешает даже остановленной.
     $services=@(Get-CimInstance Win32_Service|Where-Object {!(Test-OwnService $_ $P) -and ($_.Name -eq 'winws2' -or (($_.State -ne 'Stopped' -or $_.StartMode -ne 'Disabled') -and (Test-ForeignText ($_.Name+' '+$_.PathName) $root)))})
-    $processes=@(Get-CimInstance Win32_Process|Where-Object {$_.Name -match '^(winws\d?|ciadpi|goodbyedpi.*|byedpi.*|spoofdpi.*|zapret.*)\.exe$' -and !([string]$_.ExecutablePath).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)})
+    $processes=@(Get-CimInstance Win32_Process|Where-Object {$_.Name -match '^(winws\d?|ciadpi|goodbyedpi.*|byedpi.*|spoofdpi.*|zapret.*)\.exe$' -and !([string]$_.ExecutablePath).StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase) -and !(Test-OurSetup $_)})
     $tasks=@(Get-ScheduledTask|Where-Object {
         $_.State -ne 'Disabled' -and $_.TaskName -notlike 'Zapret2Suite-*' -and ($_.TaskName -like 'Zapret2-AutoProfile*' -or
         (Test-ForeignText ($_.TaskName+' '+(@($_.Actions|ForEach-Object {[string]$_.Execute+' '+$_.Arguments}) -join ' ')) $root))})
@@ -191,7 +197,7 @@ function Move-TelegramData([string]$From,[string]$To){
 # ---------- Установка, обновление и исправление - один и тот же путь ----------
 function Install-Suite{
     $total=6;$stage=$null;$previous=$null;$moved=$false;$fresh=$false;$active=$false;$off=$false;$receipt=$null;$script:source=$source
-    Step 1 $total 'Проверяю комплект'
+    Step 1 $total 'Проверяю файлы'
     Assert-Ready
     # Прошлая установка оборвалась (например, выключили питание) - вернуть рабочую копию.
     if(Test-Path -LiteralPath $old){
@@ -307,15 +313,27 @@ function Invoke-Controller([string]$ControllerMode){
     & $SuitePowerShell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $P.Controller -Mode $ControllerMode|ForEach-Object {Write-Host $_}
     $script:controllerExit=$LASTEXITCODE
 }
-function Expand-Package([string]$Zip,[string]$To){
+# В архиве выпуска один Zapret2.exe, а комплект лежит внутри него. Файл только читается, не запускается.
+function Open-Setup([string]$Zip){
     Add-Type -AssemblyName System.IO.Compression
-    $fs=[IO.File]::OpenRead($Zip);$z=$null
+    $fs=[IO.File]::OpenRead($Zip)
+    try{
+        $z=[IO.Compression.ZipArchive]::new($fs,[IO.Compression.ZipArchiveMode]::Read);$e=$z.GetEntry('Zapret2.exe')
+        if(!$e -or $e.Length -gt 200MB){Fail 'UPDATE_DAMAGED' 'Zapret2.exe'}
+        $ms=New-Object IO.MemoryStream;$s=$e.Open();try{$s.CopyTo($ms)}finally{$s.Dispose()}
+    }finally{$fs.Dispose()}
+    try{$r=[Reflection.Assembly]::ReflectionOnlyLoad($ms.ToArray()).GetManifestResourceStream('package')}catch{$r=$null}
+    if(!$r){Fail 'UPDATE_DAMAGED' 'Zapret2.exe'}
+    $r
+}
+function Expand-Package($fs,[string]$To){
+    $z=$null
     try{
         $z=[IO.Compression.ZipArchive]::new($fs,[IO.Compression.ZipArchiveMode]::Read);$sum=0
         foreach($e in $z.Entries){
             if($e.FullName.EndsWith('/')){continue}
-            # Первый уровень - папка комплекта. Путь проверяется: архив не должен писать за её пределы.
-            $rel=($e.FullName -split '/',2)[1];if($rel){$rel=$rel.Replace('/','\')}
+            # Архив не должен писать за пределы своей папки.
+            $rel=$e.FullName.Replace('/','\')
             $sum+=$e.Length;if(!(Test-RelativePath $rel) -or $sum -gt 300MB){Fail 'UPDATE_DAMAGED' $e.FullName}
             $dst=Join-Path $To $rel;[void][IO.Directory]::CreateDirectory((Split-Path -Parent $dst))
             $in=$e.Open();$out=[IO.File]::Create($dst);try{$in.CopyTo($out)}finally{$out.Dispose();$in.Dispose()}
@@ -334,7 +352,7 @@ function Update-Suite{
         $zip=Join-Path $dir 'update.zip';$new=Join-Path $dir 'package'
         Enable-Tls;try{[Net.WebClient]::new().DownloadFile($release.Url,$zip)}catch{Fail 'UPDATE_NET' $_.Exception.GetBaseException().Message}
         if((Get-Sha $zip) -ne $release.Hash){Fail 'UPDATE_DAMAGED' 'SHA-256'}
-        [void][IO.Directory]::CreateDirectory($new);Expand-Package $zip $new
+        [void][IO.Directory]::CreateDirectory($new);Expand-Package (Open-Setup $zip) $new
         if((ConvertTo-Version (Read-Package $new).Version) -ne [version]$release.Version){Fail 'UPDATE_DAMAGED' 'версия'}
         & $SuitePowerShell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $new 'Install.ps1') -Mode Install -HostPid $HostPid|ForEach-Object {Write-Host $_}
         if($LASTEXITCODE){$script:exit=1;return ''}
@@ -383,14 +401,16 @@ function Set-Enabled([bool]$On){
 }
 # Одно место, где решается, что видит пользователь.
 function Show-Status{
+    # Прямо сейчас идёт установка или обновление: показываем это, а не промежуточное состояние.
+    $g=Enter-Gate 'Global\Zapret2AdaptiveSuite-Setup';if(!$g){Tell 'busy' '1';Tell 'title' 'Настраиваю…';return};Exit-Gate $g
     $r=Get-Receipt;$color='gray';$primary='Install';$text='Установить';$title='Не установлено';$detail=''
     if($r -and $r.Status -eq 'Uninstalled'){}
-    elseif($r -and $r.Status -ne 'Installed'){$color='orange';$title='Установка не завершена';$text='Исправить'}
+    elseif($r -and $r.Status -ne 'Installed'){Tell 'repair' '1'}
     elseif($r){
         $s=Get-SuiteService;$report=Read-JsonOrNull $P.Report
-        if(!(Test-OwnService $s $P)){$color='red';$title='Требуется исправление';$text='Исправить'}
+        if(!(Test-OwnService $s $P)){$color='red';$title='Остановлено';$text='Повторить';if($r.Enabled -ne $false){Tell 'repair' '1'}}
         elseif($r.Enabled -eq $false){$title='Выключено';$primary='Enable';$text='Включить'}
-        elseif($s.State -ne 'Running'){$color='red';$title='Остановлено';$detail=$SuiteErrors.SERVICE_START[1];$text='Исправить'}
+        elseif($s.State -ne 'Running'){$color='red';$title='Остановлено';$detail=$SuiteErrors.SERVICE_START[1];$text='Повторить';Tell 'repair' '1'}
         else{
             $color='green';$title='Включено';$primary='Disable';$text='Выключить'
             # Пока комплект справляется сам, пользователю знать нечего.

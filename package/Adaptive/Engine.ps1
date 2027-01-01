@@ -4,7 +4,7 @@
 # Подключение файла не имеет побочных эффектов.
 
 $SuiteProduct='Zapret2AdaptiveSuite'
-$SuiteVersion='3.1.1'
+$SuiteVersion='3.2.0'
 $SuiteRepository='literarum/auto-zapret2'
 $SuiteIpsetUrl='https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/main/.service/ipset-service.txt'
 $SuiteDefaultProfile='general'
@@ -26,25 +26,25 @@ $SuiteMutable='^Zapret2\\(lists\\|runtime\\|utils\\[^\\]+\.(mode|ports|enabled)$
 $SuiteErrors=@{
     PLATFORM=@('Эта версия Windows не поддерживается','Нужна 64-разрядная Windows 10 (1809 или новее) или Windows 11.')
     ARM=@('Компьютер на процессоре ARM','Сетевой драйвер WinDivert существует только для процессоров Intel и AMD.')
-    ADMIN=@('Нужны права администратора','Запустите Launcher.exe и нажмите «Да» в запросе Windows.')
+    ADMIN=@('Нужны права администратора','Запустите программу ещё раз и нажмите «Да».')
     BFE=@('Отключена служба фильтрации Windows','Включите службу «Служба базовой фильтрации» (BFE) и повторите.')
     CURL=@('В Windows нет компонента curl','Установите обновления Windows и повторите.')
     DISK=@('Мало места на системном диске','Освободите не менее 200 МБ и повторите.')
-    BUSY=@('Сейчас выполняется другая операция','Дождитесь её завершения (подбор занимает до 5 минут) и повторите.')
-    PACKAGE_DAMAGED=@('Комплект повреждён или распакован не полностью','Распакуйте архив заново целиком и запустите Launcher.exe из распакованной папки.')
-    PACKAGE_MISSING=@('В комплекте не хватает файла','Распакуйте архив заново. Если файл снова пропал, его изолировал антивирус: посмотрите журнал защиты Windows.')
+    BUSY=@('Ещё выполняется предыдущее действие','Подождите минуту и повторите.')
+    PACKAGE_DAMAGED=@('Файл программы повреждён','Скачайте программу заново.')
+    PACKAGE_MISSING=@('Антивирус удалил часть программы','Добавьте Zapret2 в исключения антивируса и повторите.')
     CONFLICT=@('Не удалось остановить другую программу обхода','Закройте её и повторите.')
-    FILES_BUSY=@('Файлы установленной версии заняты','Закройте окна меню Zapret2 и папку с отчётами, затем повторите.')
-    SERVICE_START=@('Служба не запустилась','Чаще всего драйвер WinDivert блокирует антивирус или античит. Посмотрите журнал защиты Windows.')
-    SERVICE_STOP=@('Служба не остановилась','Перезагрузите компьютер и повторите.')
-    SERVICE_FOREIGN=@('Службой winws2 управляет другая программа','Нажмите «Исправить», чтобы переустановить комплект.')
-    FOREIGN_ENGINE=@('Запущена другая копия winws','Закройте её: две копии мешают друг другу.')
-    NOT_INSTALLED=@('Комплект ещё не установлен','Нажмите «Установить».')
-    INSTALL_DAMAGED=@('Установка повреждена','Нажмите «Исправить». Ваши списки и настройки сохранятся.')
-    PROFILES=@('Не удалось подготовить стратегии','Возможно, антивирус заблокировал winws2.exe. Посмотрите журнал защиты Windows.')
-    NETWORK_CHANGED=@('Во время проверки изменилась сеть','Прежняя стратегия возвращена. Подбор повторится автоматически.')
+    FILES_BUSY=@('Файлы программы заняты','Закройте меню Zapret2 и повторите.')
+    SERVICE_START=@('Не удалось запустить','Скорее всего, мешает антивирус или античит игры. Добавьте Zapret2 в исключения и повторите.')
+    SERVICE_STOP=@('Не удалось остановить','Перезагрузите компьютер и повторите.')
+    SERVICE_FOREIGN=@('Мешает другая программа обхода','Нажмите «Повторить».')
+    FOREIGN_ENGINE=@('Мешает другая программа обхода','Закройте её.')
+    NOT_INSTALLED=@('Не установлено','Нажмите «Установить».')
+    INSTALL_DAMAGED=@('Не получилось','Нажмите «Повторить». Ваши настройки сохранены.')
+    PROFILES=@('Не удалось запустить','Скорее всего, мешает антивирус. Добавьте Zapret2 в исключения и повторите.')
+    NETWORK_CHANGED=@('Сеть изменилась','Подбор повторится автоматически.')
     UPDATE_NET=@('Не удалось связаться с GitHub','Проверьте интернет и повторите. Установленная версия продолжает работать.')
-    UPDATE_DAMAGED=@('Загруженное обновление не прошло проверку','Ничего не изменено. Повторите позже.')
+    UPDATE_DAMAGED=@('Обновление загрузилось с ошибкой','Оно повторится автоматически.')
     OFF=@('Выключено','Нажмите «Включить».')
 }
 function Fail([string]$Code,[string]$Detail=''){throw [InvalidOperationException]::new($(if($Detail){$Code+': '+$Detail}else{$Code}))}
@@ -53,7 +53,7 @@ function Explain([string]$Message){
         $code=$Matches[1];$detail=[string]$Matches[2]
         return [pscustomobject]@{Code=$code;Title=$SuiteErrors[$code][0];Advice=$SuiteErrors[$code][1];Detail=$detail}
     }
-    [pscustomobject]@{Code='UNEXPECTED';Title='Произошла непредвиденная ошибка';Advice='Подробности записаны в журнале: «Ещё» → «Журнал».';Detail=$Message}
+    [pscustomobject]@{Code='UNEXPECTED';Title='Не получилось';Advice='Нажмите «Повторить». Причина записана в «Ещё» → «Журнал».';Detail=$Message}
 }
 # Протокол Launcher: строки с @ управляют окном, остальные попадают в журнал.
 function Say([string]$Text){Write-Host ('['+(Get-Date -Format 'HH:mm:ss')+'] '+$Text)}
@@ -501,7 +501,7 @@ function ConvertTo-Version([string]$Text){if($Text -match '(\d+)\.(\d+)(?:\.(\d+
 # Последний выпуск на GitHub или $null. Хеш берётся из того же ответа GitHub по HTTPS.
 function Read-Release($Json,[string]$Prefix=('https://github.com/'+$SuiteRepository+'/releases/download/')){
     if(!$Json -or $Json.draft -or $Json.prerelease -or [string]$Json.tag_name -notmatch '^v?\d+\.\d+\.\d+$'){return $null}
-    $a=@($Json.assets|Where-Object {$_.name -like 'Zapret2_Adaptive_Suite*.zip' -and ([string]$_.browser_download_url).StartsWith($Prefix,[StringComparison]::Ordinal) -and $_.digest -match '^sha256:[0-9a-f]{64}$'})
+    $a=@($Json.assets|Where-Object {$_.name -eq 'Zapret2.zip' -and ([string]$_.browser_download_url).StartsWith($Prefix,[StringComparison]::Ordinal) -and $_.digest -match '^sha256:[0-9a-f]{64}$'})
     if($a.Count -ne 1 -or $a[0].size -gt 100MB){return $null}
     [pscustomobject]@{Version=(ConvertTo-Version $Json.tag_name).ToString();Url=$a[0].browser_download_url;Hash=$a[0].digest.Substring(7).ToUpperInvariant()}
 }

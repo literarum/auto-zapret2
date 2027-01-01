@@ -1,6 +1,6 @@
 ﻿# Сквозной тест на НАСТОЯЩЕЙ Windows: реально ставит службу, драйвер и задания, затем удаляет.
 # Только для одноразовых машин (CI). На рабочем компьютере не запускать.
-param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][ValidateSet('basic','upgrade','scan','rollback','foreign','update','heal')][string]$Scenario)
+param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][ValidateSet('basic','upgrade','scan','rollback','foreign','update','heal','setup')][string]$Scenario)
 $ErrorActionPreference='Continue'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'Только для CI'}
 $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -154,15 +154,17 @@ switch($Scenario){
     # Новый выпуск собирается тут же; ответ GitHub подменяется файлом
     $src="$env:RUNNER_TEMP\next";New-Item $src -ItemType Directory|Out-Null;foreach($d in 'package','build','src'){Copy-Item "$(Split-Path -Parent $PSScriptRoot)\$d" $src -Recurse}
     $e="$src\package\Adaptive\Engine.ps1";$t=[IO.File]::ReadAllText($e) -replace "SuiteVersion='[\d.]+'","SuiteVersion='3.99.0'";[IO.File]::WriteAllText($e,$t,[Text.UTF8Encoding]::new($true))
-    $zip="$env:RUNNER_TEMP\Zapret2_Adaptive_Suite_3.99.0.zip";& "$src\build\Build.ps1" -SkipLauncher -Zip $zip
+    $zip="$env:RUNNER_TEMP\Zapret2.zip";& "$src\build\Build.ps1" -SkipLauncher -Zip $zip
     $feed="$env:RUNNER_TEMP\feed.json"
-    function Feed([string]$File,[string]$Hash){[IO.File]::WriteAllText($feed,(@{tag_name='v3.99.0';draft=$false;prerelease=$false;assets=@(@{name='Zapret2_Adaptive_Suite_3.99.0.zip';browser_download_url=([uri]$File).AbsoluteUri;digest=('sha256:'+$Hash.ToLower());size=(Get-Item $File).Length})}|ConvertTo-Json -Depth 5))}
+    function Feed([string]$File,[string]$Hash){[IO.File]::WriteAllText($feed,(@{tag_name='v3.99.0';draft=$false;prerelease=$false;assets=@(@{name='Zapret2.zip';browser_download_url=([uri]$File).AbsoluteUri;digest=('sha256:'+$Hash.ToLower());size=(Get-Item $File).Length})}|ConvertTo-Json -Depth 5))}
     Run Install;Check 'clean install' ($code -eq 0)
     Run Update @() $root;Check 'real GitHub answers, nothing newer' ($code -eq 0 -and (Has 'последняя версия'))
     Feed $zip ('0'*64);Run Update @('-Feed',$feed) $root;Check 'wrong hash refused' ($code -eq 1 -and (Has '@FAIL UPDATE_DAMAGED') -and (Svc).State -eq 'Running')
     # Архив, который пытается писать за пределы своей папки
     Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
-    $evil="$env:RUNNER_TEMP\evil.zip";$z=[IO.Compression.ZipFile]::Open($evil,'Create');$w=[IO.StreamWriter]::new($z.CreateEntry('x/../../evil.txt').Open());$w.Write('x');$w.Dispose();$z.Dispose()
+    $inner="$env:RUNNER_TEMP\inner.zip";$z=[IO.Compression.ZipFile]::Open($inner,'Create');$w=[IO.StreamWriter]::new($z.CreateEntry('x/../../../evil.txt').Open());$w.Write('x');$w.Dispose();$z.Dispose()
+    Set-Content "$env:RUNNER_TEMP\evil.cs" 'class E{static void Main(){}}';& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" -nologo "-out:$env:RUNNER_TEMP\evil.exe" "-resource:$inner,package" "$env:RUNNER_TEMP\evil.cs"|Out-Null
+    $evil="$env:RUNNER_TEMP\evil.zip";$z=[IO.Compression.ZipFile]::Open($evil,'Create');$null=[IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z,"$env:RUNNER_TEMP\evil.exe",'Zapret2.exe');$z.Dispose()
     Feed $evil (Get-FileHash $evil).Hash;Run Update @('-Feed',$feed) $root;Check 'path traversal refused' ($code -eq 1 -and (Has '@FAIL UPDATE_DAMAGED') -and !(Test-Path "$env:ProgramFiles\evil.txt"))
     Add-Content "$root\Zapret2\lists\list-general-user.txt" "`r`nmy-site.example";Run Disable
     Feed $zip (Get-FileHash $zip).Hash;$ui=Start-Process "$root\Launcher.exe" -PassThru;Start-Sleep 6
@@ -185,6 +187,38 @@ switch($Scenario){
     for($i=0;$i -lt 150;$i++){Start-Sleep 1;if((Get-Content $P.Log -Encoding UTF8 -ErrorAction SilentlyContinue) -match 'Обновление (не )?установлено'){break}}
     Get-Content $P.Log -Encoding UTF8 -Tail 15
     Check 'updated by itself' ((Version) -eq '3.99.0' -and (Svc).State -eq 'Running' -and !@(Get-BrokenTasks $P).Count -and !(Test-Path "$root.*"))
+}
+'setup'{
+    # Путь пользователя: скачал Zapret2.zip, открыл единственный файл - дальше всё само
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.IO.Compression.FileSystem
+    $zip="$env:RUNNER_TEMP\Zapret2.zip";& "$(Split-Path -Parent $PSScriptRoot)\build\Build.ps1" -SkipLauncher -Zip $zip
+    $dl="$env:RUNNER_TEMP\Загрузки (1)";[IO.Compression.ZipFile]::ExtractToDirectory($zip,$dl)
+    Check 'archive holds one file' ((@(Get-ChildItem $dl -Recurse|ForEach-Object {$_.Name}) -join ',') -eq 'Zapret2.exe');Write-Host "size: $((Get-Item $zip).Length)"
+    Set-Content "$dl\Zapret2.exe" -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
+    function Wait-Window($Process,[string]$Title,[int]$Seconds=150){
+        $seen=@()
+        for($i=0;$i -lt $Seconds*2;$i++){
+            Start-Sleep -Milliseconds 500;$Process.Refresh();if($Process.HasExited){break};if($Process.MainWindowHandle -eq [IntPtr]::Zero){continue}
+            $names=@([Windows.Automation.AutomationElement]::FromHandle($Process.MainWindowHandle).FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition)|ForEach-Object {$_.Current.Name}|Where-Object {$_});$t=$names -join ' | '
+            if($t -ne $seen[-1]){$seen+=@($t);Write-Host "  window: $t"};if($names -contains $Title){break}
+        }
+        $script:seen=$seen;$seen[-1] -like "*$Title*"
+    }
+    function Close($Process){$null=$Process.CloseMainWindow();$Process.WaitForExit(20000)}
+    # След прошлой оборванной попытки не должен ничего менять
+    . "$repo\Adaptive\Engine.ps1";New-ProtectedDirectory $root;Set-Content "$root\InstallReceipt.json" (@{Product=$SuiteProduct;Version='3.1.0';Root=$root;Status='Installing';Replaced=@()}|ConvertTo-Json)
+    $ui=Start-Process "$dl\Zapret2.exe" -PassThru;Check 'installs without a single click' ((Wait-Window $ui 'Включено') -and (Svc).State -eq 'Running' -and (Svc).PathName -like "*$root*")
+    Check 'no scary words' (!@($seen|Where-Object {$_ -match 'справ|ошибк|поврежд|Не получилось|не заверш'}).Count)
+    Check 'closes and cleans up' ((Close $ui) -and !(Test-Path "$env:ProgramFiles\Zapret2Setup-*"))
+    # Повторный запуск ничего не переустанавливает
+    $was=(Get-Content "$root\InstallReceipt.json" -Raw|ConvertFrom-Json).UpdatedUtc;$ui=Start-Process "$dl\Zapret2.exe" -PassThru
+    Check 'second run just shows state' ((Wait-Window $ui 'Включено') -and (Get-Content "$root\InstallReceipt.json" -Raw|ConvertFrom-Json).UpdatedUtc -eq $was);$null=Close $ui
+    # Ярлык при остановленной службе: программа чинит себя без вопросов
+    $null=Disable-ScheduledTask Zapret2Suite-Recovery;$null=Disable-ScheduledTask Zapret2Suite-AutoProfile;Stop-Service winws2 -Force;& sc.exe delete winws2|Out-Null
+    $ui=Start-Process "$root\Launcher.exe" -PassThru;Check 'installed window heals itself' ((Wait-Window $ui 'Включено') -and (Svc).State -eq 'Running');$null=Close $ui
+    # Идёт фоновое обновление: окно ждёт, а не показывает ошибку
+    $mutex=[Threading.Mutex]::new($true,'Global\Zapret2AdaptiveSuite-Setup');$ui=Start-Process "$root\Launcher.exe" -PassThru
+    Check 'busy window waits' (Wait-Window $ui 'Настраиваю…' 30);$mutex.ReleaseMutex();$mutex.Dispose();Check 'then shows state by itself' (Wait-Window $ui 'Включено' 40);$null=Close $ui
 }
 'heal'{
     Run Install;Check 'clean install' ($code -eq 0);. "$repo\Adaptive\Engine.ps1";$P=Get-SuitePaths $root
