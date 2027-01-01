@@ -227,7 +227,7 @@ sealed class PanelWindow : Form {
     readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 60000 };
     string action = "Install", secondAction = "Force";
     readonly bool setup;
-    bool running, polling, hold, autoOn = true;
+    bool opened, running, polling, hold, autoOn = true;
     DateTime refreshed;
     public bool Restart;
 
@@ -286,9 +286,12 @@ sealed class PanelWindow : Form {
             running = false; bar.Visible = false;
             if (error != null) { Append(error); Problem(new Answer { Title = "Не получилось", Advice = "Освободите место на диске или добавьте Zapret2 в исключения антивируса и запустите программу ещё раз." }); return; }
         }
-        var r = await Work("Status"); poll.Start();
+        var r = await Work("Status");
+        while (r.Get("busy", "") == "1" && !IsDisposed) { await Task.Delay(3000); r = await Work("Status"); }
+        if (IsDisposed) return;
+        opened = true; poll.Start();
         // Установщик ставит сразу. Установленная программа, если что-то сломано, чинит себя сама.
-        bool install = r.Get("repair", "") == "1" || setup && r.Get("busy", "") == "" && (r.Get("installed", "0") != "1" || r.Get("update", "") == "1");
+        bool install = r.Get("repair", "") == "1" || setup && (r.Get("installed", "0") != "1" || r.Get("update", "") == "1");
         if (autoMode != null) Start(autoMode); else if (r.Code == null && install) Start("Install");
     }
 
@@ -334,9 +337,9 @@ sealed class PanelWindow : Form {
         if (r.Get("busy", "") == "1") {
             // Установку или обновление ведёт фоновое задание: ждём его конца.
             badge.Set(Ui.Accent, "busy"); title.Text = r.Get("title", ""); Detail(""); primary.Visible = second.Visible = false; Menu_(false, false, false);
-            poll.Interval = 4000; Fit(); return;
+            bar.Visible = true; bar.Set(-1); poll.Interval = 4000; Fit(); return;
         }
-        poll.Interval = 60000;
+        poll.Interval = 60000; bar.Visible = false;
         string color = r.Get("color", "gray");
         badge.Set(color == "green" ? Ui.Green : color == "orange" ? Ui.Orange : color == "red" ? Ui.Red : Ui.Gray, color == "green" ? "ok" : color == "gray" ? "off" : "warn");
         title.Text = r.Get("title", "Zapret2"); Detail(r.Get("detail", "")); badge.AccessibleName = title.Text;
@@ -356,7 +359,7 @@ sealed class PanelWindow : Form {
 
     // Тихое обновление состояния: окно не мигает и кнопки не блокируются.
     async void Poll() {
-        if (running || polling || hold || !Visible || WindowState == FormWindowState.Minimized || menu.Visible) return;
+        if (!opened || running || polling || hold || !Visible || WindowState == FormWindowState.Minimized || menu.Visible) return;
         polling = true; var r = new Answer();
         try { await Task.Run(() => Execute("Status", r, true)); if (!running && !hold && !IsDisposed && r.State.Count > 0) ShowState(r); }
         catch (Exception) { }
@@ -366,7 +369,7 @@ sealed class PanelWindow : Form {
     async Task<Answer> Work(string mode) {
         var r = new Answer(); bool status = mode == "Status";
         running = true; primary.Enabled = second.Enabled = more.Enabled = false;
-        if (!status) { badge.Set(Ui.Accent, "busy"); title.Text = Busy(mode); Detail(""); Append("--- " + mode + " ---"); }
+        if (!status) { badge.Set(Ui.Accent, "busy"); title.Text = Busy(mode); Detail(""); primary.Visible = second.Visible = false; Append("--- " + mode + " ---"); }
         bar.Visible = true; bar.Set(-1); Fit();
         try {
             int code = await Task.Run(() => Execute(mode, r, false));

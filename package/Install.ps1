@@ -402,7 +402,7 @@ function Set-Enabled([bool]$On){
 # Одно место, где решается, что видит пользователь.
 function Show-Status{
     # Прямо сейчас идёт установка или обновление: показываем это, а не промежуточное состояние.
-    $g=Enter-Gate 'Global\Zapret2AdaptiveSuite-Setup';if(!$g){Tell 'busy' '1';Tell 'title' 'Настраиваю…';return};Exit-Gate $g
+    $g=Enter-Gate 'Global\Zapret2AdaptiveSuite-Setup' 2;if(!$g){Tell 'busy' '1';Tell 'title' 'Настраиваю…';return};Exit-Gate $g
     $r=Get-Receipt;$color='gray';$primary='Install';$text='Установить';$title='Не установлено';$detail=''
     if($r -and $r.Status -eq 'Uninstalled'){}
     elseif($r -and $r.Status -ne 'Installed'){Tell 'repair' '1'}
@@ -435,7 +435,7 @@ function Show-Status{
 $exit=0;$done='';$controllerExit=0
 try{
     Assert-Platform
-    if($Mode -in @('Install','Remove','Enable','Disable','Test','AutoOn','AutoOff')){$setup=Enter-Gate 'Global\Zapret2AdaptiveSuite-Setup';if(!$setup){Fail 'BUSY'}}
+    if($Mode -in @('Install','Remove','Enable','Disable','Test','AutoOn','AutoOff')){$setup=Enter-Gate 'Global\Zapret2AdaptiveSuite-Setup' 5;if(!$setup){Fail 'BUSY'}}
     switch($Mode){
         'Status'{Show-Status}
         'Install'{Install-Suite;$done='Установлено'}
