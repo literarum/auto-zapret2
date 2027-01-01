@@ -206,13 +206,31 @@ switch($Scenario){
     Run Disable;Start-ScheduledTask Zapret2Suite-Recovery -ErrorAction SilentlyContinue;Start-Sleep 5;Check 'self-check respects Off' ((Svc).State -eq 'Stopped' -and (Svc).StartMode -eq 'Disabled')
 }
 'foreign'{
-    # Чужая служба: отказ без согласия, отключение с согласием, возврат при удалении
+    # Чужая служба winws2, служба zapret, переносной winws.exe, задание и автозапуск трёх видов
     $foreign="$env:RUNNER_TEMP\foreign";Copy-Item "$repo\Zapret2" $foreign -Recurse
     & "$foreign\utils\render-config.ps1" -Preset general -Output "$foreign\runtime\service.txt"|Out-Null
     $img="`"$foreign\bin\winws2.exe`" @`"$foreign\runtime\service.txt`"";$null=New-Service winws2 -BinaryPathName $img -StartupType Automatic;Start-Service winws2
-    Run Install;Check 'conflict needs consent' ((Has '@FAIL CONFLICT') -and (Has '@SET conflict=') -and (Svc).State -eq 'Running' -and (Svc).PathName -eq $img)
-    Run Install @('-TakeOver');Check 'takeover' ($code -eq 0 -and (Svc).PathName -like "*$root*" -and (Svc).State -eq 'Running')
-    Run Remove;Check 'foreign service returned' ((Svc).PathName -eq $img -and (Svc).State -eq 'Running')
+    $null=New-Service zapret -BinaryPathName "$env:WINDIR\System32\svchost.exe -k zapret" -StartupType Automatic
+    Copy-Item "$env:WINDIR\System32\PING.EXE" "$env:RUNNER_TEMP\winws.exe";$portable=Start-Process "$env:RUNNER_TEMP\winws.exe" '-t 127.0.0.1' -PassThru -WindowStyle Hidden
+    $null=Register-ScheduledTask 'My bypass' -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c C:\zapret-discord-youtube\general.bat') -Trigger (New-ScheduledTaskTrigger -AtLogOn)
+    $run='HKCU:\Software\Microsoft\Windows\CurrentVersion';if(!(Test-Path "$run\Run")){$null=New-Item "$run\Run" -Force}
+    Set-ItemProperty "$run\Run" 'Bypass [1]' 'C:\GoodbyeDPI\goodbyedpi.exe -9';Set-ItemProperty "$run\Run" 'Innocent' 'C:\Windows\notepad.exe'
+    $startup=[Environment]::GetFolderPath('Startup');$null=New-Item $startup -ItemType Directory -Force;Set-Content "$startup\go.cmd" 'start C:\tools\winws.exe --wf-tcp=443';Set-Content "$startup\other.cmd" 'echo hi'
+    function Off([string]$Kind,[string]$Name){$k=(Get-Item "$run\Explorer\StartupApproved\$Kind" -ErrorAction SilentlyContinue);$b=if($k){$k.GetValue($Name)};[bool]($b -and ($b[0] -band 1))}
+    function Old-Gone{$portable.HasExited -and (Get-CimInstance Win32_Service -Filter "Name='zapret'").StartMode -eq 'Disabled' -and (Get-ScheduledTask 'My bypass').State -eq 'Disabled' -and (Off Run 'Bypass [1]') -and (Off StartupFolder 'go.cmd')}
+
+    # Сбой установки возвращает прежнюю программу
+    $broken="$env:RUNNER_TEMP\broken";Copy-Item $Package $broken -Recurse;. "$repo\Adaptive\Engine.ps1"
+    $e="$broken\Adaptive\Engine.ps1";[IO.File]::WriteAllText($e,[IO.File]::ReadAllText($e).Replace("if(!(Get-OwnTask `$P `$x)){Fail","if(`$true){Fail"),[Text.UTF8Encoding]::new($true))
+    $m=Read-Json "$broken\PackageManifest.json";@($m.Files|Where-Object Path -eq 'Adaptive\Engine.ps1')[0].Hash=Get-Sha $e;Write-Json "$broken\PackageManifest.json" $m
+    Run Install @() $broken;Check 'failed install gives everything back' ($code -eq 1 -and (Svc).PathName -eq $img -and (Svc).State -eq 'Running' -and !(Off Run 'Bypass [1]') -and !(Off StartupFolder 'go.cmd') -and (Get-ScheduledTask 'My bypass').State -ne 'Disabled' -and !(Get-ScheduledTask Zapret2Suite-* -ErrorAction SilentlyContinue))
+
+    Run Install;Check 'clean install over old programs, no questions' ($code -eq 0 -and (Svc).PathName -like "*$root*" -and (Svc).State -eq 'Running')
+    Check 'old programs stopped and out of autostart' (Old-Gone)
+    Check 'unrelated autostart untouched' (!(Off Run 'Innocent') -and !(Off StartupFolder 'other.cmd'))
+    $d=@(Get-CimInstance Win32_SystemDriver -Filter "Name LIKE 'WinDivert%'"|Where-Object State -eq 'Running');Write-Host "drivers: $($d.PathName)";Check 'only our driver is loaded' ($d.Count -eq 1 -and $d[0].PathName -like "*$root*")
+    Write-Host "task user: $(([xml](Export-ScheduledTask Zapret2Suite-Recovery)).Task.Principals.Principal.UserId)"
+    Run Remove;Check 'removal gives them back' ((Svc).PathName -eq $img -and (Svc).State -eq 'Running' -and !(Off Run 'Bypass [1]') -and (Get-ScheduledTask 'My bypass').State -ne 'Disabled')
     Stop-Service winws2;& sc.exe delete winws2|Out-Null
 }
 }

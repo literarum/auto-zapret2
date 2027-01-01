@@ -4,7 +4,7 @@
 # Подключение файла не имеет побочных эффектов.
 
 $SuiteProduct='Zapret2AdaptiveSuite'
-$SuiteVersion='3.1.0'
+$SuiteVersion='3.1.1'
 $SuiteRepository='literarum/auto-zapret2'
 $SuiteIpsetUrl='https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/main/.service/ipset-service.txt'
 $SuiteDefaultProfile='general'
@@ -33,7 +33,7 @@ $SuiteErrors=@{
     BUSY=@('Сейчас выполняется другая операция','Дождитесь её завершения (подбор занимает до 5 минут) и повторите.')
     PACKAGE_DAMAGED=@('Комплект повреждён или распакован не полностью','Распакуйте архив заново целиком и запустите Launcher.exe из распакованной папки.')
     PACKAGE_MISSING=@('В комплекте не хватает файла','Распакуйте архив заново. Если файл снова пропал, его изолировал антивирус: посмотрите журнал защиты Windows.')
-    CONFLICT=@('Найдена другая программа обхода блокировок','Две такие программы не могут работать одновременно. Её можно отключить; при удалении комплекта она будет возвращена.')
+    CONFLICT=@('Не удалось остановить другую программу обхода','Закройте её и повторите.')
     FILES_BUSY=@('Файлы установленной версии заняты','Закройте окна меню Zapret2 и папку с отчётами, затем повторите.')
     SERVICE_START=@('Служба не запустилась','Чаще всего драйвер WinDivert блокирует антивирус или античит. Посмотрите журнал защиты Windows.')
     SERVICE_STOP=@('Служба не остановилась','Перезагрузите компьютер и повторите.')
@@ -256,6 +256,11 @@ function Get-BundleGateName($P){'Global\Zapret2Next-Bundle-'+(Get-TextHash $P.Bu
 # ---------- Служба ----------
 function Get-SuiteService{Get-CimInstance Win32_Service -Filter "Name='winws2'" -ErrorAction Stop}
 function Test-OwnService($Service,$P){[bool]($Service -and $Service.PathName -ieq $P.Image -and $Service.StartName -eq 'LocalSystem')}
+# Похоже ли имя, путь или команда на другую программу обхода (наша папка не считается).
+function Test-ForeignText([string]$Text,[string]$Root){
+    if($Root -and $Text.IndexOf($Root.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase) -ge 0){return $false}
+    $Text -match '(^|[^a-z])(winws\d?|ciadpi)([^a-z]|$)|goodbyedpi|byedpi|spoofdpi|zapret|запрет'
+}
 function Get-Engines{@(Get-CimInstance Win32_Process -Filter "Name='winws2.exe' OR Name='winws.exe'" -ErrorAction Stop)}
 function Get-OwnService($P){
     $s=Get-SuiteService
@@ -354,9 +359,15 @@ function Set-ActiveConfig($P,[byte[]]$Bytes,[string]$Strategy){
 
 # ---------- Задания ----------
 function Get-TaskArguments($P,[string]$Mode){'-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "'+$P.Controller+'" -Mode '+$Mode}
+# Имя системной учётной записи зависит от языка Windows («SYSTEM», «СИСТЕМА»), её SID - нет.
+function Test-SystemTask($Task){
+    if($Task.Principal.UserId -eq 'S-1-5-18'){return $true}
+    try{if(([Security.Principal.NTAccount]::new([string]$Task.Principal.UserId)).Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-18'){return $true}}catch{}
+    try{([xml](Export-ScheduledTask -TaskName $Task.TaskName -TaskPath $Task.TaskPath -ErrorAction Stop)).Task.Principals.Principal.UserId -eq 'S-1-5-18'}catch{$false}
+}
 function Get-OwnTask($P,$Spec){
     $t=Get-ScheduledTask -TaskName $Spec.Name -TaskPath '\' -ErrorAction SilentlyContinue
-    if($t -and @($t.Actions).Count -eq 1 -and $t.Actions[0].Execute -ieq $SuitePowerShell -and $t.Actions[0].Arguments -ieq (Get-TaskArguments $P $Spec.Mode) -and $t.Principal.UserId -in @('SYSTEM','NT AUTHORITY\SYSTEM','S-1-5-18')){$t}
+    if($t -and @($t.Actions).Count -eq 1 -and $t.Actions[0].Execute -ieq $SuitePowerShell -and $t.Actions[0].Arguments -ieq (Get-TaskArguments $P $Spec.Mode) -and (Test-SystemTask $t)){$t}
 }
 function Get-BrokenTasks($P){foreach($x in $SuiteTasks){$t=Get-OwnTask $P $x;if(!$t -or !$t.Settings.Enabled){$x}}}
 function Register-SuiteTasks($P,$Tasks=$SuiteTasks){
