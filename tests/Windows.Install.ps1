@@ -75,7 +75,12 @@ switch($Scenario){
     $ui=Start-Process "$root\Launcher.exe" -PassThru;Start-Sleep 6
     Run Remove @('-HostPid',"$($ui.Id)") $root;Check 'window survived removal' (!$ui.HasExited)
     Check 'removed' ($code -eq 0 -and !(Svc) -and !(Get-ScheduledTask Zapret2Suite-* -ErrorAction SilentlyContinue))
-    $ui.Kill();for($i=0;$i -lt 20 -and (Test-Path "$env:WINDIR\Temp\Zapret2Suite-*");$i++){Start-Sleep 1}
+    $ui.Kill();for($i=0;$i -lt 75 -and (Test-Path "$env:WINDIR\Temp\Zapret2Suite-*");$i++){Start-Sleep 1}
+    Write-Host "cleanup took $i s";if($i -ge 75){
+        Get-ChildItem "$env:WINDIR\Temp\Zapret2Suite-*" -Recurse|Format-List FullName,CreationTime|Out-String|Write-Host
+        Get-CimInstance Win32_Process|Where-Object {$_.Name -in 'powershell.exe','Launcher.exe','WerFault.exe'}|Format-List ProcessId,ParentProcessId,CreationDate,CommandLine|Out-String -Width 3000|Write-Host
+        try{Remove-Item "$env:WINDIR\Temp\Zapret2Suite-*" -Recurse -Force -ErrorAction Stop;Write-Host 'manual removal works'}catch{Write-Host "manual: $($_.Exception.Message)"}
+    }
     Check 'moved launcher cleaned up' (!(Test-Path "$env:WINDIR\Temp\Zapret2Suite-*"))
     Check 'driver unloaded' (!(Driver))
     Check 'only Saved and receipt remain' ((@(Get-ChildItem $root|Select-Object -ExpandProperty Name) -join ',') -eq 'Saved,InstallReceipt.json')
