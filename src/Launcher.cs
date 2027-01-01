@@ -158,7 +158,7 @@ sealed class PanelWindow : Form {
     async void Start(string mode) {
         if (running) return;
         if (mode == "Remove" && MessageBox.Show(this, "Удалить Zapret2 с этого компьютера?\r\n\r\nВаши списки, настройки и отчёты сохранятся.", "Удаление", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        if (mode == "Force" && MessageBox.Show(this, "Подбор занимает до 10 минут. Всё это время соединения будут ненадолго прерываться: звонки и игры лучше закончить.\r\n\r\nНачать?", "Подобрать заново", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        if (mode == "Force" && MessageBox.Show(this, "Подбор занимает до 5 минут. Всё это время соединения будут ненадолго прерываться: звонки и игры лучше закончить.\r\n\r\nНачать?", "Подобрать заново", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         await Run(mode, "");
         string conflict;
         if (failCode == "CONFLICT" && state.TryGetValue("conflict", out conflict)) {

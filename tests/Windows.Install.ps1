@@ -7,8 +7,13 @@ $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 $root="$env:ProgramFiles\Zapret2AdaptiveSuite";$script:bad=0;$script:out=@();$repo="$(Split-Path -Parent $PSScriptRoot)\package"   # без метки «из интернета»
 function Run([string]$Mode,[string[]]$Extra=@(),[string]$From=$Package){
     Write-Host "::group::$Mode $Extra";$t=[Diagnostics.Stopwatch]::StartNew()
-    $script:out=@(& $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$From\Install.ps1" -Mode $Mode @Extra 2>&1|ForEach-Object {"$_"});$script:code=$LASTEXITCODE
-    $script:out|ForEach-Object {Write-Host $_;if($_ -match 'Не удалось вернуть|не полностью:|не перенесены|UNEXPECTED'){$script:bad++;Write-Host "::error::FAIL неожиданное сообщение: $_"}};Write-Host "exit=$code time=$([int]$t.Elapsed.TotalSeconds)s";Write-Host '::endgroup::'
+    # Вывод печатается по мере поступления: по времени строк видно, что ход работы не копится до конца.
+    $script:out=@();$script:stamps=@()
+    & $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$From\Install.ps1" -Mode $Mode @Extra 2>&1|ForEach-Object {
+        $script:out+=@("$_");if("$_" -like '@STEP*'){$script:stamps+=@($t.ElapsedMilliseconds)};Write-Host "$_"
+        if("$_" -match 'Не удалось вернуть|не полностью:|не перенесены|UNEXPECTED|не запустилась'){$script:bad++;Write-Host "::error::FAIL неожиданное сообщение: $_"}
+    };$script:code=$LASTEXITCODE
+    Write-Host "exit=$code time=$([int]$t.Elapsed.TotalSeconds)s";Write-Host '::endgroup::'
 }
 function Check([string]$Name,$Ok){if($Ok){Write-Host "ok   $Name"}else{$script:bad++;Write-Host "::error::FAIL $Name"}}
 function Has([string]$Text){[bool]@($script:out|Where-Object {$_.Contains($Text)}).Count}
@@ -106,6 +111,7 @@ switch($Scenario){
     & $ps -NoProfile -ExecutionPolicy Bypass -File $P.Controller -Mode Recover;Check 'missing service healed' ((Svc).State -eq 'Running')
 
     Run Force;Check 'full scan' ($code -eq 0 -and (Test-Path $P.FullReport))
+    Check 'progress is live' ($stamps.Count -gt 20 -and ($stamps[-1]-$stamps[0]) -gt 20000)
     $full=Read-Json $P.FullReport;Check 'all strategies measured' (@($full.Results).Count -eq 24);Write-Host "result=$($full.Result) strategy=$($full.Strategy) $($full.Passed)/$($full.Total)"
     Check 'service alive after scan' ((Svc).State -eq 'Running' -and !(Test-Path $P.Journal))
 }

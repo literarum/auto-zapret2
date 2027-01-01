@@ -29,7 +29,7 @@ $SuiteErrors=@{
     BFE=@('Отключена служба фильтрации Windows','Включите службу «Служба базовой фильтрации» (BFE) и повторите.')
     CURL=@('В Windows нет компонента curl','Установите обновления Windows и повторите.')
     DISK=@('Мало места на системном диске','Освободите не менее 200 МБ и повторите.')
-    BUSY=@('Сейчас выполняется другая операция','Дождитесь её завершения (подбор занимает до 10 минут) и повторите.')
+    BUSY=@('Сейчас выполняется другая операция','Дождитесь её завершения (подбор занимает до 5 минут) и повторите.')
     PACKAGE_DAMAGED=@('Комплект повреждён или распакован не полностью','Распакуйте архив заново целиком и запустите Launcher.exe из распакованной папки.')
     PACKAGE_MISSING=@('В комплекте не хватает файла','Распакуйте архив заново. Если файл снова пропал, его изолировал антивирус: посмотрите журнал защиты Windows.')
     CONFLICT=@('Найдена другая программа обхода блокировок','Две такие программы не могут работать одновременно. Её можно отключить; при удалении комплекта она будет возвращена.')
@@ -246,17 +246,25 @@ function Stop-SuiteService($P){
     }
     Fail 'SERVICE_STOP'
 }
+# Сразу после остановки Windows иногда отказывает в запуске (выгружается драйвер,
+# сбой загрузки DLL). Это проходит само, поэтому пробуем трижды.
 function Start-SuiteService($P){
     if(!(Get-OwnService $P)){Fail 'NOT_INSTALLED'}
-    $c=Get-Service winws2
-    try{
-        for($i=0;$i -lt 40 -and $c.Status -eq 'StopPending';$i++){Start-Sleep -Milliseconds 250;$c.Refresh()}
-        try{if($c.Status -ne 'Running'){if($c.Status -ne 'StartPending'){$c.Start()};$c.WaitForStatus('Running',[TimeSpan]::FromSeconds(30))}}
-        catch{Fail 'SERVICE_START' $_.Exception.GetBaseException().Message}
-    }finally{$c.Dispose()}
-    Start-Sleep -Milliseconds 1200
-    $s=Get-OwnService $P
-    if($s.State -ne 'Running' -or !$s.ProcessId){Fail 'SERVICE_START' ('код '+$s.ExitCode+'/'+$s.ServiceSpecificExitCode)}
+    $why=''
+    foreach($try in 1..3){
+        if($try -gt 1){Start-Sleep -Seconds ($try*2-2)}
+        $c=Get-Service winws2
+        try{
+            for($i=0;$i -lt 40 -and $c.Status -eq 'StopPending';$i++){Start-Sleep -Milliseconds 250;$c.Refresh()}
+            if($c.Status -notin @('Running','StartPending')){$c.Start()}
+            $c.WaitForStatus('Running',[TimeSpan]::FromSeconds(30))
+        }catch{$why=$_.Exception.GetBaseException().Message;continue}finally{$c.Dispose()}
+        Start-Sleep -Milliseconds 1200
+        $s=Get-OwnService $P
+        if($s.State -eq 'Running' -and $s.ProcessId){return}
+        $why='код '+$s.ExitCode+'/'+$s.ServiceSpecificExitCode
+    }
+    Fail 'SERVICE_START' $why
 }
 function Register-SuiteService($P,[string]$Strategy){
     $s=Get-SuiteService
