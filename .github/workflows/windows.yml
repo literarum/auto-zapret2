@@ -1,0 +1,33 @@
+name: Windows
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: Logic tests (Windows PowerShell 5.1)
+        run: .\tests\Engine.Tests.ps1
+      - name: Launcher compiles with .NET Framework compiler
+        run: |
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 "/out:$env:RUNNER_TEMP\Launcher.exe" /win32manifest:src\Launcher.manifest /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll src\Launcher.cs
+          exit $LASTEXITCODE
+      - name: Launcher window
+        run: .\tests\Launcher.Ui.ps1 -Package "$PWD\package"
+      - name: Install, scan, break, update, remove
+        run: |
+          $pkg="$env:RUNNER_TEMP\Мой комплект (1)"; Copy-Item package $pkg -Recurse
+          $old="$env:RUNNER_TEMP\old24"; Copy-Item package $old -Recurse
+          .\tests\Windows.Install.ps1 -Package $pkg -OldPackage $old

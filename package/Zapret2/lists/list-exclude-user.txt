@@ -1,0 +1,2 @@
+# Replace this safe placeholder with domains to exclude.
+domain.example.abc

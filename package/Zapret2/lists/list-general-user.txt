@@ -1,0 +1,4 @@
+# Replace this safe placeholder with domains to process.
+domain.example.abc
+youtube.com
+rutracker.org
