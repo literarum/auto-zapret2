@@ -6,6 +6,7 @@ Add-Type -Namespace Z -Name W -MemberDefinition '[DllImport("kernel32.dll",CharS
 [DllImport("kernel32.dll")] public static extern IntPtr FindResource(IntPtr m,IntPtr n,IntPtr t);
 [DllImport("kernel32.dll")] public static extern IntPtr LoadResource(IntPtr m,IntPtr r);
 [DllImport("kernel32.dll")] public static extern int SizeofResource(IntPtr m,IntPtr r);
+[DllImport("kernel32.dll")] public static extern bool FreeLibrary(IntPtr m);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
@@ -14,6 +15,7 @@ $bad=0;function Ui([string]$Name,$Ok){if($Ok){Write-Host "ok   ui: $Name"}else{$
 # Манифест читает сама Windows. CI работает под администратором и его отсутствия иначе не заметит.
 $lib=[Z.W]::LoadLibraryEx($exe,[IntPtr]::Zero,2);$res=[Z.W]::FindResource($lib,[IntPtr]1,[IntPtr]24);$text=''
 if($res -ne [IntPtr]::Zero){$b=New-Object byte[] ([Z.W]::SizeofResource($lib,$res));[Runtime.InteropServices.Marshal]::Copy([Z.W]::LoadResource($lib,$res),$b,0,$b.Length);$text=[Text.Encoding]::UTF8.GetString($b)}
+$null=[Z.W]::FreeLibrary($lib)   # иначе файл останется занят этим процессом
 Ui 'asks for administrator' ($text -match 'level="requireAdministrator"')
 $v=(Get-Item $exe).VersionInfo;Ui "file version $($v.FileVersion)" ($v.FileVersion -match '^\d+\.\d+\.\d+$' -and $v.ProductName -eq 'Zapret2 Adaptive Suite')
 $theme='HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
