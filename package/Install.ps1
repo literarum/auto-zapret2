@@ -1,6 +1,7 @@
 ﻿param(
-    [ValidateSet('Status','Install','Check','Test','Force','Enable','Disable','Remove','Menu','Reports')][string]$Mode='Status',
+    [ValidateSet('Status','Install','Check','Test','Force','Update','AutoOn','AutoOff','Enable','Disable','Remove','Menu','Reports')][string]$Mode='Status',
     [switch]$TakeOver,      # согласие временно отключить другую программу обхода
+    [string]$Feed='',       # только для тестов: ответ GitHub из файла
     [int]$HostPid=0         # процесс Launcher, который нельзя закрывать
 )
 $ErrorActionPreference='Stop'
@@ -13,7 +14,7 @@ $source=$PSScriptRoot
 $root=Join-Path $SuiteProgramFiles $SuiteProduct
 $old=$root+'.old'
 $P=Get-SuitePaths $root
-$setup=$null;$gate=$null
+$setup=$null;$gate=$null;$aside=''
 
 function Assert-Platform{
     $os=[Environment]::OSVersion.Version
@@ -114,7 +115,7 @@ function Move-HostLauncher{
     $h=Get-CimInstance Win32_Process -Filter ('ProcessId='+$HostPid)
     if(!$h -or $h.ExecutablePath -ine $P.Launcher){return}
     $dir=Join-Path $env:SystemRoot ('Temp\Zapret2Suite-'+[guid]::NewGuid().ToString('N'));New-ProtectedDirectory $dir
-    [IO.File]::Move($P.Launcher,(Join-Path $dir 'Launcher.exe'))
+    $script:aside=Join-Path $dir 'Launcher.exe';[IO.File]::Move($P.Launcher,$aside)
     $clean="Wait-Process -Id $HostPid -Timeout 86400 -ErrorAction SilentlyContinue;Start-Sleep 1;Remove-Item -LiteralPath '$($dir -replace "'","''")' -Recurse -Force"
     Start-Process -FilePath $SuitePowerShell -WindowStyle Hidden -WorkingDirectory $SuiteSystem -ArgumentList ('-NoProfile -NonInteractive -EncodedCommand '+[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($clean)))
 }
@@ -136,7 +137,7 @@ function Move-TelegramData([string]$From,[string]$To){
 
 # ---------- Установка, обновление и исправление - один и тот же путь ----------
 function Install-Suite{
-    $total=6;$stage=$null;$previous=$null;$moved=$false;$fresh=$false;$active=$false;$receipt=$null;$script:source=$source
+    $total=6;$stage=$null;$previous=$null;$moved=$false;$fresh=$false;$active=$false;$off=$false;$receipt=$null;$script:source=$source
     Step 1 $total 'Проверяю комплект'
     Assert-Ready
     # Прошлая установка оборвалась (например, выключили питание) - вернуть рабочую копию.
@@ -157,10 +158,10 @@ function Install-Suite{
             $stage=$root+'.stage-'+[guid]::NewGuid().ToString('N').Substring(0,8);New-ProtectedDirectory $stage
             Copy-Package $root $stage $package -Installed;$script:source=$stage
         }
-        $previous=Get-Receipt;$active=[bool]($previous -and $previous.Status -eq 'Installed')
+        $previous=Get-Receipt;$active=[bool]($previous -and $previous.Status -eq 'Installed');$off=$active -and $previous.Enabled -eq $false
         if(Test-Path -LiteralPath $root){
             $moved=$true;Stop-Everything
-            if($inside){Move-HostLauncher}
+            Move-HostLauncher
             if($previous){Move-Directory $root $old}
             else{$moved=$false;Move-Directory $root ($root+'.unknown-'+[guid]::NewGuid().ToString('N').Substring(0,8))}
         }
@@ -169,7 +170,7 @@ function Install-Suite{
         Step 3 $total 'Копирую файлы'
         New-ProtectedDirectory $root;$fresh=$true
         $replaced=@(if($previous){$previous.Replaced|Where-Object {$_.Kind}})
-        $receipt=[pscustomobject]@{Product=$SuiteProduct;Version=$SuiteVersion;Root=$root;Status='Installing';Enabled=$true;Replaced=$replaced;UpdatedUtc=''}
+        $receipt=[pscustomobject]@{Product=$SuiteProduct;Version=$SuiteVersion;Root=$root;Status='Installing';Enabled=!$off;AutoUpdate=!($previous -and $previous.AutoUpdate -eq $false);Replaced=$replaced;UpdatedUtc=''}
         Save-Receipt $receipt 'Installing'
         Copy-Package $source $root $package -Installed:$inside
         foreach($d in @((Split-Path -Parent $P.Active))){[void][IO.Directory]::CreateDirectory($d)}
@@ -181,16 +182,16 @@ function Install-Suite{
         $manifest=Build-Profiles $P -OnProgress {param($i,$n,$name) Step 4 $total ('Готовлю стратегии: '+$i+' из '+$n)}
         Say ('Готово стратегий: '+@($manifest.Profiles).Count)
 
-        Step 5 $total 'Включаю защиту'
+        Step 5 $total $(if($off){'Регистрирую службу'}else{'Включаю защиту'})
         if($conflicts.Names.Count){Disable-Conflicts $conflicts $receipt}
         # Если обновление застало подбор, берём исходную стратегию, а не пробную.
         $j=Read-JsonOrNull (Join-Path $old 'Adaptive\Recovery.json');$name=if($j){[string]$j.Strategy}else{Get-Strategy}
         $first=@(@($manifest.Profiles|Where-Object Name -eq $name)+@($manifest.Profiles|Where-Object Name -eq $SuiteDefaultProfile))[0]
         [IO.File]::WriteAllBytes($P.Active,[IO.File]::ReadAllBytes((Join-Path $P.Profiles $first.File)))
         Register-SuiteService $P $first.Name
-        Start-SuiteService $P
-        Set-SuiteServiceStart Automatic
-        Register-SuiteTasks $P
+        # Защиту, которую пользователь выключил, обновление не включает.
+        if($off){Set-SuiteServiceStart Disabled}else{Start-SuiteService $P;Set-SuiteServiceStart Automatic}
+        Register-SuiteTasks $P;if($off){Set-SuiteTasks $false}
         Add-Integration
         Save-Receipt $receipt 'Installed'
     }catch{
@@ -208,7 +209,13 @@ function Install-Suite{
             if($moved){
                 if([IO.Directory]::Exists($old)){Move-Directory $old $root}
                 $launcher=Join-Path $root 'Launcher.exe'
-                if($stage -and ![IO.File]::Exists($launcher)){[IO.File]::WriteAllBytes($launcher,[IO.File]::ReadAllBytes((Join-Path $stage 'Launcher.exe')))}
+                if($aside -and ![IO.File]::Exists($launcher)){[IO.File]::WriteAllBytes($launcher,[IO.File]::ReadAllBytes($aside))}
+                if($active){
+                    # Прежняя версия может не знать заданий новой.
+                    $text=[IO.File]::ReadAllText($P.Controller)
+                    foreach($x in $SuiteTasks){if(!$text.Contains("'"+$x.Mode+"'")){Unregister-ScheduledTask -TaskName $x.Name -TaskPath '\' -Confirm:$false -ErrorAction SilentlyContinue}}
+                    if($off){Set-SuiteTasks $false}
+                }
                 if($active -and $previous.Enabled -ne $false){
                     if(Test-OwnService (Get-SuiteService) $P){Start-SuiteService $P};Set-SuiteTasks $true
                     foreach($t in Get-RootTasks){Start-ScheduledTask -TaskName $t.TaskName -TaskPath '\' -ErrorAction SilentlyContinue}
@@ -228,6 +235,7 @@ function Install-Suite{
     }
     Assert-Installed
     Exit-Gate $gate;$script:gate=$null
+    if($off){return}
     # Первый подбор - сразу на глазах у пользователя. Его неудача не отменяет установку.
     Step 1 1 'Проверяю доступность сайтов'
     Invoke-Controller 'Run'
@@ -244,6 +252,44 @@ function Invoke-Controller([string]$ControllerMode){
     # Вывод контроллера идёт в окно построчно, поэтому виден ход подбора.
     & $SuitePowerShell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $P.Controller -Mode $ControllerMode|ForEach-Object {Write-Host $_}
     $script:controllerExit=$LASTEXITCODE
+}
+function Expand-Package([string]$Zip,[string]$To){
+    Add-Type -AssemblyName System.IO.Compression
+    $fs=[IO.File]::OpenRead($Zip);$z=$null
+    try{
+        $z=[IO.Compression.ZipArchive]::new($fs,[IO.Compression.ZipArchiveMode]::Read);$sum=0
+        foreach($e in $z.Entries){
+            if($e.FullName.EndsWith('/')){continue}
+            # Первый уровень - папка комплекта. Путь проверяется: архив не должен писать за её пределы.
+            $rel=($e.FullName -split '/',2)[1];if($rel){$rel=$rel.Replace('/','\')}
+            $sum+=$e.Length;if(!(Test-RelativePath $rel) -or $sum -gt 300MB){Fail 'UPDATE_DAMAGED' $e.FullName}
+            $dst=Join-Path $To $rel;[void][IO.Directory]::CreateDirectory((Split-Path -Parent $dst))
+            $in=$e.Open();$out=[IO.File]::Create($dst);try{$in.CopyTo($out)}finally{$out.Dispose();$in.Dispose()}
+        }
+    }finally{if($z){$z.Dispose()};$fs.Dispose()}
+}
+# Возвращает текст итога. Саму установку выполняет новый комплект тем же общим путём.
+function Update-Suite{
+    $r=Get-Receipt;if(!$r -or $r.Status -ne 'Installed'){Fail 'NOT_INSTALLED'}
+    Step 1 1 'Проверяю обновления'
+    $release=if($Feed){Read-Release (Read-Json $Feed) 'file:///'}else{Get-Release}
+    if(!$release -or [version]$release.Version -le (ConvertTo-Version $r.Version)){return 'Установлена последняя версия'}
+    $dir=$root+'.update-'+[guid]::NewGuid().ToString('N').Substring(0,8);New-ProtectedDirectory $dir
+    try{
+        Step 1 1 ('Скачиваю версию '+$release.Version)
+        $zip=Join-Path $dir 'update.zip';$new=Join-Path $dir 'package'
+        Enable-Tls;try{[Net.WebClient]::new().DownloadFile($release.Url,$zip)}catch{Fail 'UPDATE_NET' $_.Exception.GetBaseException().Message}
+        if((Get-Sha $zip) -ne $release.Hash){Fail 'UPDATE_DAMAGED' 'SHA-256'}
+        [void][IO.Directory]::CreateDirectory($new);Expand-Package $zip $new
+        if((ConvertTo-Version (Read-Package $new).Version) -ne [version]$release.Version){Fail 'UPDATE_DAMAGED' 'версия'}
+        & $SuitePowerShell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $new 'Install.ps1') -Mode Install -HostPid $HostPid|ForEach-Object {Write-Host $_}
+        if($LASTEXITCODE){$script:exit=1;return ''}
+        'Обновлено до версии '+$release.Version
+    }finally{try{Remove-Tree $dir}catch{}}
+}
+function Set-AutoUpdate([bool]$On){
+    $r=Get-Receipt;if(!$r -or $r.Status -ne 'Installed'){Fail 'NOT_INSTALLED'}
+    $r|Add-Member AutoUpdate $On -Force;Save-Receipt $r 'Installed'
 }
 function Remove-Suite{
     $r=Get-Receipt;if(!$r -or $r.Status -eq 'Uninstalled'){Fail 'NOT_INSTALLED'}
@@ -308,8 +354,17 @@ function Show-Status{
                 if(@($report.DnsBlocked|Where-Object {$_}).Count){$detail+=' DNS не находит часть сайтов: смените DNS в меню Zapret2.'}
             }
             Tell 'strategy' (Get-Strategy)
+            if($report -and @($report.Checks|Where-Object {$_.Name}).Count){
+                $bad=@($report.Checks|Where-Object {$_.Name -and !$_.OK}|ForEach-Object {$_.Name})
+                foreach($x in @(@('YouTube','YouTube*'),@('Discord','Discord*'))){Tell $x[0] ([int](@($bad|Where-Object {$_ -like $x[1]}).Count -eq 0))}
+            }
         }
-        if($r.Version -ne $SuiteVersion -or ($source -ine $root -and (Read-JsonOrNull $P.Package).CreatedUtc -ne (Read-JsonOrNull (Join-Path $source 'PackageManifest.json')).CreatedUtc)){Tell 'update' '1'}
+        $have=ConvertTo-Version $r.Version;$mine=ConvertTo-Version $SuiteVersion
+        # Старый комплект не предлагает «обновить» более новую установку.
+        if($mine -gt $have -or ($mine -eq $have -and $source -ine $root -and (Read-JsonOrNull $P.Package).CreatedUtc -ne (Read-JsonOrNull (Join-Path $source 'PackageManifest.json')).CreatedUtc)){Tell 'update' '1'}
+        $m=Read-JsonOrNull $P.Maintenance
+        if($m -and $m.Release -and (ConvertTo-Version $m.Release) -gt $have -and (ConvertTo-Version $m.Release) -gt $mine){Tell 'release' $m.Release}
+        Tell 'auto' ([int]($r.AutoUpdate -ne $false));Tell 'version' $r.Version
     }
     Tell 'installed' ([int][bool]($r -and $r.Status -eq 'Installed'))
     Tell 'removable' ([int][bool]($r -and $r.Status -ne 'Uninstalled'))
@@ -319,13 +374,16 @@ function Show-Status{
 $exit=0;$done='';$controllerExit=0
 try{
     Assert-Platform
-    if($Mode -in @('Install','Remove','Enable','Disable','Test')){$setup=Enter-Gate 'Global\Zapret2AdaptiveSuite-Setup';if(!$setup){Fail 'BUSY'}}
+    if($Mode -in @('Install','Remove','Enable','Disable','Test','AutoOn','AutoOff')){$setup=Enter-Gate 'Global\Zapret2AdaptiveSuite-Setup';if(!$setup){Fail 'BUSY'}}
     switch($Mode){
         'Status'{Show-Status}
         'Install'{Install-Suite;$done='Установлено'}
         'Remove'{Remove-Suite;$done='Удалено. Списки и отчёты сохранены'}
         'Enable'{Set-Enabled $true;$done='Защита включена'}
         'Disable'{Set-Enabled $false;$done='Защита выключена'}
+        'Update'{$done=Update-Suite}
+        'AutoOn'{Set-AutoUpdate $true;$done='Списки обновляются автоматически'}
+        'AutoOff'{Set-AutoUpdate $false;$done='Автообновление списков выключено'}
         'Force'{Assert-Installed;Invoke-Controller 'Force';if($controllerExit){$exit=1}else{$done='Подбор завершён'}}
         'Check'{
             $r=Get-Receipt

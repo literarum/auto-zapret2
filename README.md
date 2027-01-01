@@ -20,4 +20,11 @@ pwsh build/Build.ps1 -Zip Zapret2_Adaptive_Suite.zip
 pwsh tests/Engine.Tests.ps1
 ```
 
+## Выпуск новой версии
+
+1. Измените `$SuiteVersion` в `package/Adaptive/Engine.ps1` и версию в `src/`, запустите `build/Build.ps1`, закоммитьте.
+2. Поставьте тег `vX.Y.Z` с той же версией и отправьте его на GitHub.
+
+После всех проверок CI сам соберёт архив и опубликует выпуск. Установленные копии увидят его в течение суток и предложат обновиться одной кнопкой.
+
 `tests/Windows.Install.ps1` ставит настоящую службу и драйвер. Он запускается только в CI.

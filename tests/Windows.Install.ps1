@@ -1,6 +1,6 @@
 ﻿# Сквозной тест на НАСТОЯЩЕЙ Windows: реально ставит службу, драйвер и задания, затем удаляет.
 # Только для одноразовых машин (CI). На рабочем компьютере не запускать.
-param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][ValidateSet('basic','upgrade','scan','rollback','foreign')][string]$Scenario)
+param([Parameter(Mandatory)][string]$Package,[Parameter(Mandatory)][ValidateSet('basic','upgrade','scan','rollback','foreign','update')][string]$Scenario)
 $ErrorActionPreference='Continue'
 if($env:GITHUB_ACTIONS -ne 'true'){throw 'Только для CI'}
 $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -51,6 +51,15 @@ switch($Scenario){
     Check 'start menu shortcut' (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Zapret2.lnk")
     Run Status;Check 'status: on' ((Has 'color=green') -and (Has 'primary=Disable'))
     $r=Start-Process "$root\Launcher.exe" '--self-test' -Wait -PassThru;Check 'launcher self-test' ($r.ExitCode -eq 0)
+
+    # Ежедневное обслуживание: свежий список адресов ставится без перезапуска службы
+    $servicePid=(Svc).ProcessId;Start-ScheduledTask Zapret2Suite-Maintenance
+    for($i=0;$i -lt 60;$i++){Start-Sleep 1;if((Get-ScheduledTask Zapret2Suite-Maintenance).State -eq 'Ready' -and (Test-Path "$root\Adaptive\Maintenance.json")){break}}
+    $m=Get-Content "$root\Adaptive\Maintenance.json" -Raw|ConvertFrom-Json;Write-Host $m
+    Check 'address list refreshed' ($m.IpsetUtc -and $m.IpsetHash -eq (Get-FileHash "$root\Zapret2\lists\ipset-all.txt").Hash -and (Svc).ProcessId -eq $servicePid)
+    Run Check;Check 'installation intact after refresh' ($code -eq 0)
+    Run AutoOff;Run Status;Check 'auto refresh off' (Has 'auto=0');Run AutoOn;Run Status;Check 'auto refresh on' (Has 'auto=1')
+    & "$PSScriptRoot\Launcher.Ui.ps1" -Package $root -Expect 'Защита включена';if($LASTEXITCODE){$script:bad++}
 
     # Задание SYSTEM реально выполняется
     $before=(Get-Item "$root\Adaptive\LatestReport.json").LastWriteTimeUtc
@@ -131,7 +140,34 @@ switch($Scenario){
     Run Install @() $broken;Check 'failed update reported' ($code -eq 1 -and (Has '@FAIL PROFILES'))
     Check 'previous version restored' ((Svc).State -eq 'Running' -and !(Test-Path "$root.old") -and (Get-ScheduledTask Zapret2Suite-AutoProfile).State -ne 'Disabled')
     Run Check;Check 'restored version intact' ($code -eq 0)
+    Run Disable;Run Install @() $broken;Check 'failed update keeps protection off' ($code -eq 1 -and (Svc).State -eq 'Stopped' -and (Svc).StartMode -eq 'Disabled' -and (Get-ScheduledTask Zapret2Suite-AutoProfile).State -eq 'Disabled')
+    Run Install;Check 'repair keeps protection off' ($code -eq 0 -and (Svc).State -eq 'Stopped' -and (Svc).StartMode -eq 'Disabled' -and (Get-ScheduledTask Zapret2Suite-AutoProfile).State -eq 'Disabled')
+    Run Status;Check 'status still off' (Has 'primary=Enable');Run Enable;Check 'enable after repair' ($code -eq 0 -and (Svc).State -eq 'Running')
     Set-Content "$broken\Zapret2\bin\winws2.exe" 'x';Run Install @() $broken;Check 'damaged package refused' (Has '@FAIL PACKAGE_DAMAGED')
+}
+'update'{
+    # Новый выпуск собирается тут же; ответ GitHub подменяется файлом
+    $src="$env:RUNNER_TEMP\next";New-Item $src -ItemType Directory|Out-Null;foreach($d in 'package','build','src'){Copy-Item "$(Split-Path -Parent $PSScriptRoot)\$d" $src -Recurse}
+    $e="$src\package\Adaptive\Engine.ps1";$t=[IO.File]::ReadAllText($e) -replace "SuiteVersion='[\d.]+'","SuiteVersion='3.99.0'";[IO.File]::WriteAllText($e,$t,[Text.UTF8Encoding]::new($true))
+    $zip="$env:RUNNER_TEMP\Zapret2_Adaptive_Suite_3.99.0.zip";& "$src\build\Build.ps1" -SkipLauncher -Zip $zip
+    $feed="$env:RUNNER_TEMP\feed.json"
+    function Feed([string]$File,[string]$Hash){[IO.File]::WriteAllText($feed,(@{tag_name='v3.99.0';draft=$false;prerelease=$false;assets=@(@{name='Zapret2_Adaptive_Suite_3.99.0.zip';browser_download_url=([uri]$File).AbsoluteUri;digest=('sha256:'+$Hash.ToLower());size=(Get-Item $File).Length})}|ConvertTo-Json -Depth 5))}
+    Run Install;Check 'clean install' ($code -eq 0)
+    Run Update @() $root;Check 'real GitHub answers, nothing newer' ($code -eq 0 -and (Has 'последняя версия'))
+    Feed $zip ('0'*64);Run Update @('-Feed',$feed) $root;Check 'wrong hash refused' ($code -eq 1 -and (Has '@FAIL UPDATE_DAMAGED') -and (Svc).State -eq 'Running')
+    # Архив, который пытается писать за пределы своей папки
+    Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
+    $evil="$env:RUNNER_TEMP\evil.zip";$z=[IO.Compression.ZipFile]::Open($evil,'Create');$w=[IO.StreamWriter]::new($z.CreateEntry('x/../../evil.txt').Open());$w.Write('x');$w.Dispose();$z.Dispose()
+    Feed $evil (Get-FileHash $evil).Hash;Run Update @('-Feed',$feed) $root;Check 'path traversal refused' ($code -eq 1 -and (Has '@FAIL UPDATE_DAMAGED') -and !(Test-Path "$env:ProgramFiles\evil.txt"))
+    Add-Content "$root\Zapret2\lists\list-general-user.txt" "`r`nmy-site.example";Run Disable
+    Feed $zip (Get-FileHash $zip).Hash;$ui=Start-Process "$root\Launcher.exe" -PassThru;Start-Sleep 6
+    Run Update @('-Feed',$feed,'-HostPid',"$($ui.Id)") $root;Check 'update from open window' ($code -eq 0 -and (Has 'Обновлено до версии 3.99.0') -and !$ui.HasExited)
+    $ui.Kill();$r=Get-Content "$root\InstallReceipt.json" -Raw|ConvertFrom-Json
+    Check 'new version, still off' ($r.Version -eq '3.99.0' -and !$r.Enabled -and (Svc).State -eq 'Stopped' -and (Svc).StartMode -eq 'Disabled')
+    Check 'user list survived update' ((Get-Content "$root\Zapret2\lists\list-general-user.txt" -Raw) -match 'my-site\.example')
+    Check 'no update leftovers' (!(Test-Path "$root.*"))
+    Run Enable @() $root;Check 'enable after update' ($code -eq 0 -and (Svc).State -eq 'Running')
+    Run Status;Check 'older package does not offer downgrade' (!(Has 'update=1'))
 }
 'foreign'{
     # Чужая служба: отказ без согласия, отключение с согласием, возврат при удалении

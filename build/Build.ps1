@@ -1,6 +1,6 @@
 ﻿# Собирает Launcher.exe и PackageManifest.json. Работает в Windows (csc из .NET Framework)
 # и в Linux/macOS (mcs из Mono). -Zip дополнительно создаёт архив для раздачи.
-param([string]$Zip,[switch]$SkipLauncher)
+param([string]$Zip,[switch]$SkipLauncher,[string]$LauncherOut)
 $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot;$pkg=Join-Path $repo 'package'
 # Windows PowerShell 5.1 читает кириллицу в сценарии только при наличии BOM.
@@ -9,11 +9,18 @@ foreach($f in @('Install.ps1','Adaptive/Engine.ps1','Adaptive/Controller.ps1','R
     [IO.File]::WriteAllText($p,$t,[Text.UTF8Encoding]::new($true))
 }
 if(!$SkipLauncher){
+    . (Join-Path $pkg 'Adaptive/Engine.ps1');. (Join-Path $PSScriptRoot 'Resources.ps1')
     $csc=if($env:WINDIR){Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'}else{'mcs'}
-    $out=Join-Path $pkg 'Launcher.exe'
+    $out=if($LauncherOut){$LauncherOut}else{Join-Path $pkg 'Launcher.exe'}
+    $res=Join-Path ([IO.Path]::GetTempPath()) ('launcher-'+[guid]::NewGuid().ToString('N')+'.res')
+    New-LauncherResources (Join-Path $repo 'src/Launcher.manifest') (Join-Path $repo 'src/Launcher.ico') $SuiteVersion $res
     $langversion=@(if(!$env:WINDIR){'-langversion:5'})
-    & $csc -nologo -target:winexe -platform:x64 -optimize+ @langversion "-out:$out" "-win32manifest:$(Join-Path $repo 'src/Launcher.manifest')" -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll (Join-Path $repo 'src/Launcher.cs')
+    & $csc -nologo -target:winexe -platform:x64 -optimize+ @langversion "-out:$out" "-win32res:$res" -r:System.dll -r:System.Core.dll -r:System.Drawing.dll -r:System.Windows.Forms.dll (Join-Path $repo 'src/Launcher.cs')
+    Remove-Item -LiteralPath $res
     if($LASTEXITCODE){throw 'Launcher compile failed'}
+    # Без этого ресурса окно не запросит права администратора и не сможет ничего установить.
+    if(![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($out)).Contains('requireAdministrator')){throw 'Launcher has no manifest'}
+    if($LauncherOut){return}
 }
 $prefix=(Resolve-Path $pkg).Path.Length+1
 $files=@(Get-ChildItem -LiteralPath $pkg -Recurse -File -Force|Where-Object {$_.Name -notin @('PackageManifest.json','.DS_Store','Thumbs.db','desktop.ini')}|ForEach-Object {

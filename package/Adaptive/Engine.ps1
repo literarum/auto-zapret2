@@ -4,12 +4,14 @@
 # Подключение файла не имеет побочных эффектов.
 
 $SuiteProduct='Zapret2AdaptiveSuite'
-$SuiteVersion='3.0.0'
-$SuiteService='winws2'
+$SuiteVersion='3.1.0'
+$SuiteRepository='literarum/auto-zapret2'
+$SuiteIpsetUrl='https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/main/.service/ipset-service.txt'
 $SuiteDefaultProfile='general'
 $SuiteTasks=@(
     [pscustomobject]@{Name='Zapret2Suite-Recovery';Mode='Recover';Minutes=5;Delay='PT10S';OnNetwork=$false},
-    [pscustomobject]@{Name='Zapret2Suite-AutoProfile';Mode='Run';Minutes=15;Delay='PT20S';OnNetwork=$true}
+    [pscustomobject]@{Name='Zapret2Suite-AutoProfile';Mode='Run';Minutes=15;Delay='PT20S';OnNetwork=$true},
+    [pscustomobject]@{Name='Zapret2Suite-Maintenance';Mode='Maintain';Minutes=1440;Delay='PT10M';OnNetwork=$false}
 )
 $SuiteProgramFiles=[Environment]::GetFolderPath('ProgramFiles')
 $SuiteSystem=[Environment]::SystemDirectory
@@ -42,6 +44,8 @@ $SuiteErrors=@{
     INSTALL_DAMAGED=@('Установка повреждена','Нажмите «Исправить». Ваши списки и настройки сохранятся.')
     PROFILES=@('Не удалось подготовить стратегии','Возможно, антивирус заблокировал winws2.exe. Посмотрите журнал защиты Windows.')
     NETWORK_CHANGED=@('Во время проверки изменилась сеть','Прежняя стратегия возвращена. Подбор повторится автоматически.')
+    UPDATE_NET=@('Не удалось связаться с GitHub','Проверьте интернет и повторите. Установленная версия продолжает работать.')
+    UPDATE_DAMAGED=@('Загруженное обновление не прошло проверку','Ничего не изменено. Повторите позже.')
     OFF=@('Защита выключена','Нажмите «Включить».')
 }
 function Fail([string]$Code,[string]$Detail=''){throw [InvalidOperationException]::new($(if($Detail){$Code+': '+$Detail}else{$Code}))}
@@ -68,7 +72,7 @@ function Get-SuitePaths([string]$Root){
         Controller=(Join-Path $a 'Controller.ps1');Launcher=(Join-Path $Root 'Launcher.exe')
         Receipt=(Join-Path $Root 'InstallReceipt.json');Package=(Join-Path $Root 'PackageManifest.json')
         Saved=(Join-Path $Root 'Saved');Profiles=(Join-Path $a 'Profiles');Manifest=(Join-Path $a 'Manifest.json')
-        State=(Join-Path $a 'State.json');Report=(Join-Path $a 'LatestReport.json');FullReport=(Join-Path $a 'LastFullReport.json')
+        State=(Join-Path $a 'State.json');Maintenance=(Join-Path $a 'Maintenance.json');Report=(Join-Path $a 'LatestReport.json');FullReport=(Join-Path $a 'LastFullReport.json')
         Log=(Join-Path $a 'Controller.log');Journal=(Join-Path $a 'Recovery.json');Backup=(Join-Path $a 'OriginalConfig.bin')
     }
 }
@@ -195,7 +199,7 @@ function Get-UserFiles([string]$Root){
             if(!$known.ContainsKey($rel) -or (Get-Sha $p) -ne $known[$rel]){$rel}
         }
     }
-    if([IO.File]::Exists((Join-Path $Root 'Adaptive\State.json'))){'Adaptive\State.json'}
+    foreach($f in @('Adaptive\State.json','Adaptive\Maintenance.json')){if([IO.File]::Exists((Join-Path $Root $f))){$f}}
 }
 function Copy-UserFiles([string]$From,[string]$To){
     foreach($rel in @(Get-UserFiles $From)){
@@ -406,6 +410,55 @@ function Invoke-Probes($Targets){
             else{Convert-Probe $j.Target 28 ''}
         }
     }finally{foreach($j in $jobs){try{if(!$j.Process.HasExited){$j.Process.Kill()}}catch{};$j.Process.Dispose()}}
+}
+
+# Часть блокировок пропускает первые 16-20 КБ и замораживает соединение: сайт «отвечает»,
+# но не открывается. Поэтому для главных страниц дочитываем до 64 КБ.
+function Test-Transfer($Targets){
+    $jobs=@();$goal=65536
+    try{
+        foreach($t in $Targets){
+            $si=New-Object Diagnostics.ProcessStartInfo
+            $si.FileName=$SuiteCurl;$si.Arguments='-q --noproxy "*" --silent --http1.1 --connect-timeout 3 --max-time 8 --output - "'+$t.Url+'"'
+            $si.UseShellExecute=$false;$si.CreateNoWindow=$true;$si.RedirectStandardOutput=$true
+            $jobs+=@([pscustomobject]@{Name=$t.Name;Process=[Diagnostics.Process]::Start($si)})
+        }
+        $clock=[Diagnostics.Stopwatch]::StartNew();$buffer=New-Object byte[] 16384
+        foreach($j in $jobs){
+            $total=0;$ended=$false;$stream=$j.Process.StandardOutput.BaseStream
+            while($total -lt $goal){
+                $read=$stream.ReadAsync($buffer,0,$buffer.Length)
+                if(!$read.Wait([int][Math]::Max(1,9000-$clock.ElapsedMilliseconds))){break}
+                if(!$read.Result){$ended=$true;break};$total+=$read.Result
+            }
+            # Короткая страница - не обрыв, если curl сам завершился без ошибки.
+            $ok=$total -ge $goal -or ($ended -and $j.Process.WaitForExit(1000) -and $j.Process.ExitCode -eq 0)
+            [pscustomobject]@{Name=$j.Name;OK=$ok;Bytes=$total}
+        }
+    }finally{foreach($j in $jobs){try{if(!$j.Process.HasExited){$j.Process.Kill()}}catch{};$j.Process.Dispose()}}
+}
+function Measure-Targets($Targets){
+    $rows=@(Invoke-Probes $Targets)
+    $deep=@($Targets|Where-Object {$t=$_;$t.Strict -and !$t.Control -and @($rows|Where-Object {$_.Name -eq $t.Name -and $_.OK}).Count})
+    if($deep.Count){foreach($x in @(Test-Transfer $deep)){if(!$x.OK){$r=@($rows|Where-Object Name -eq $x.Name)[0];$r.OK=$false;$r.Status='STALLED'}}}
+    $rows
+}
+
+# ---------- Обновления ----------
+function ConvertTo-Version([string]$Text){if($Text -match '(\d+)\.(\d+)(?:\.(\d+))?'){[version]::new([int]$Matches[1],[int]$Matches[2],[int]('0'+$Matches[3]))}else{[version]'0.0.0'}}
+# Последний выпуск на GitHub или $null. Хеш берётся из того же ответа GitHub по HTTPS.
+function Read-Release($Json,[string]$Prefix=('https://github.com/'+$SuiteRepository+'/releases/download/')){
+    if(!$Json -or $Json.draft -or $Json.prerelease -or [string]$Json.tag_name -notmatch '^v?\d+\.\d+\.\d+$'){return $null}
+    $a=@($Json.assets|Where-Object {$_.name -like 'Zapret2_Adaptive_Suite*.zip' -and ([string]$_.browser_download_url).StartsWith($Prefix,[StringComparison]::Ordinal) -and $_.digest -match '^sha256:[0-9a-f]{64}$'})
+    if($a.Count -ne 1 -or $a[0].size -gt 100MB){return $null}
+    [pscustomobject]@{Version=(ConvertTo-Version $Json.tag_name).ToString();Url=$a[0].browser_download_url;Hash=$a[0].digest.Substring(7).ToUpperInvariant()}
+}
+function Enable-Tls{[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12}
+function Get-Release{
+    Enable-Tls
+    try{$j=Invoke-RestMethod -UseBasicParsing -TimeoutSec 20 -Uri ('https://api.github.com/repos/'+$SuiteRepository+'/releases/latest') -Headers @{'User-Agent'='Zapret2AdaptiveSuite'}}
+    catch{if($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404){return $null};Fail 'UPDATE_NET' $_.Exception.Message}
+    Read-Release $j
 }
 
 # ---------- Оценка (чистые функции, покрыты тестами) ----------

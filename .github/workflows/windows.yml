@@ -22,16 +22,17 @@ jobs:
         run: .\tests\Engine.Tests.ps1
       - name: Launcher compiles with .NET Framework compiler
         run: |
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 "/out:$env:RUNNER_TEMP\Launcher.exe" /win32manifest:src\Launcher.manifest /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll src\Launcher.cs
-          exit $LASTEXITCODE
+          .\build\Build.ps1 -LauncherOut "$env:RUNNER_TEMP\Launcher.exe"
       - name: Launcher window
         run: .\tests\Launcher.Ui.ps1 -Package "$PWD\package"
+      - name: Launcher window, dark theme
+        run: .\tests\Launcher.Ui.ps1 -Package "$PWD\package" -Dark
   install:
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        scenario: [basic, upgrade, scan, rollback, foreign]
+        scenario: [basic, upgrade, scan, rollback, foreign, update]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -40,3 +41,24 @@ jobs:
         run: |
           $pkg="$env:RUNNER_TEMP\Мой комплект (1)"; Copy-Item package $pkg -Recurse
           .\tests\Windows.Install.ps1 -Package $pkg -Scenario ${{ matrix.scenario }}
+  # Тег vX.Y.Z после всех проверок становится выпуском, который увидят установленные копии.
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [logic, install]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          . .\package\Adaptive\Engine.ps1
+          if($env:GITHUB_REF_NAME -ne "v$SuiteVersion"){throw "tag $env:GITHUB_REF_NAME, package $SuiteVersion"}
+          $zip="Zapret2_Adaptive_Suite_$SuiteVersion.zip"
+          .\build\Build.ps1 -SkipLauncher -Zip "$PWD\$zip"
+          gh release create $env:GITHUB_REF_NAME $zip --title "Zapret2 Adaptive Suite $SuiteVersion" --generate-notes
+          exit $LASTEXITCODE

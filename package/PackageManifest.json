@@ -1,34 +1,34 @@
 {
   "Schema": 1,
   "Product": "Zapret2AdaptiveSuite",
-  "Version": "3.0.0",
+  "Version": "3.1.0",
   "BundleVersion": "0.4.6",
-  "CreatedUtc": "2027-01-01T15:25:13 UTC",
+  "CreatedUtc": "2027-01-01T15:40:19 UTC",
   "Files": [
     {
       "Path": "Adaptive\\Controller.ps1",
-      "Hash": "648DD3E739E3C7FFC4A992B49719E7B2A74120F9C905F9C7BAFAD1521AB2ACB8",
-      "Bytes": 13573
+      "Hash": "32C5F9F9844554654B260D3A6906B33883EB0E95BFD3C368BB62679810007634",
+      "Bytes": 15745
     },
     {
       "Path": "Adaptive\\Engine.ps1",
-      "Hash": "2A8E734A5D5480ED0B7E1999FEC432FAFD2C02443BD475FEBE2BB21987AFA8D8",
-      "Bytes": 38521
+      "Hash": "A253956BE9B56AACA20E89EF4012DBF98B3CF4D738745BB8EFA09B697594C8C0",
+      "Bytes": 42914
     },
     {
       "Path": "Install.ps1",
-      "Hash": "34439327840E3118B2670E647A4866A0FC38C29CDE92920D75627BA1EAC58514",
-      "Bytes": 26642
+      "Hash": "DCD6A0AA6260EACCD058A5D117B9E778F749BA8EEEB55B5F9638E796F2E29DEE",
+      "Bytes": 31507
     },
     {
       "Path": "Launcher.exe",
-      "Hash": "F44A241E93454B98E5B717BCEAADF8E2A34BD80EAA828F8FF501D3396735BB0A",
-      "Bytes": 23040
+      "Hash": "ADF99DC9D4AE52438BA3E114AD0C294D68C52F3FB99F5D19C9E40BB87E8D6DE7",
+      "Bytes": 398336
     },
     {
       "Path": "README_RU.txt",
-      "Hash": "D13D49265C65E7166578F8D1917F270AA276F4EDFDDE7B59D40BFB9EECEC62AA",
-      "Bytes": 4093
+      "Hash": "6D2BAA14CC9A096222E402A1279877D3C93BF2BD1E7DAE2CD9D0650C635FE05F",
+      "Bytes": 5520
     },
     {
       "Path": "Zapret2\\.service\\hosts",
@@ -502,8 +502,8 @@
     },
     {
       "Path": "Zapret2\\lists\\list-general.txt",
-      "Hash": "579EC0C2F9998E8A1600CB15ECFBD2536E398FEA0226E568A5F60FE40D972DB8",
-      "Bytes": 1095
+      "Hash": "64378CA4FAC5D63E85671D70305CB1C2CEC9927140009DA3E5E039E47A3ED238",
+      "Bytes": 1079
     },
     {
       "Path": "Zapret2\\lists\\list-google.txt",

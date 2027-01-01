@@ -72,6 +72,33 @@ foreach($f in 'Install.ps1','Adaptive/Engine.ps1','Adaptive/Controller.ps1'){
     $text=[IO.File]::ReadAllText([IO.Path]::Combine((Split-Path -Parent $PSScriptRoot),'package',$f))
     foreach($m in [regex]::Matches($text,"Fail '([A-Z_]+)'")){Check ('message '+$m.Groups[1].Value) $SuiteErrors.ContainsKey($m.Groups[1].Value) 'True'}
 }
+# Обновления: принимается только выпуск нашего репозитория с SHA-256 от GitHub
+foreach($x in @(@('v3.10.2','3.10.2'),@('2.4-portable','2.4.0'),@('','0.0.0'))){Check "version $($x[0])" (ConvertTo-Version $x[0]) $x[1]}
+Check 'version order' ((ConvertTo-Version '3.10.0') -gt (ConvertTo-Version '3.9.9')) 'True'
+function Rel($Tag,$Url,$Digest,$Draft=$false,$Count=1){[pscustomobject]@{tag_name=$Tag;draft=$Draft;prerelease=$false;assets=@(1..$Count|ForEach-Object {[pscustomobject]@{name='Zapret2_Adaptive_Suite_9.zip';browser_download_url=$Url;digest=$Digest;size=1000}})}}
+$good='https://github.com/'+$SuiteRepository+'/releases/download/v9.0.0/a.zip';$sha='sha256:'+('a'*64)
+Check 'release ok' (Read-Release (Rel 'v9.0.0' $good $sha)).Version '9.0.0'
+Check 'release other host' ($null -eq (Read-Release (Rel 'v9.0.0' 'https://evil.example/a.zip' $sha))) 'True'
+Check 'release no digest' ($null -eq (Read-Release (Rel 'v9.0.0' $good $null))) 'True'
+Check 'release draft' ($null -eq (Read-Release (Rel 'v9.0.0' $good $sha $true))) 'True'
+Check 'release bad tag' ($null -eq (Read-Release (Rel 'latest' $good $sha))) 'True'
+Check 'release ambiguous' ($null -eq (Read-Release (Rel 'v9.0.0' $good $sha $false 2))) 'True'
+# Замороженная загрузка: сайт отвечает, но страница обрывается на 16 КБ
+$port=Get-Random -Minimum 20000 -Maximum 40000
+$server=[PowerShell]::Create().AddScript({param($port)
+    $l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,$port);$l.Start();$open=@()
+    foreach($i in 1..3){
+        $c=$l.AcceptTcpClient();$open+=$c;$s=$c.GetStream();$b=New-Object byte[] 4096;$n=$s.Read($b,0,4096);$q=[Text.Encoding]::ASCII.GetString($b,0,$n)
+        $len=if($q -match '/short'){500}else{200000};$send=if($q -match '/stall'){16000}else{$len}
+        $h=[Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Length: $len`r`nConnection: close`r`n`r`n")
+        try{$s.Write($h,0,$h.Length);$s.Write((New-Object byte[] $send),0,$send);$s.Flush()}catch{}
+        if($q -notmatch '/stall'){$c.Client.Shutdown('Send')}
+    }
+    Start-Sleep 12
+}).AddArgument($port);$null=$server.BeginInvoke();Start-Sleep 1
+if(!$env:WINDIR){$SuiteCurl='curl'}
+$got=@(Test-Transfer @('big','short','stall'|ForEach-Object {[pscustomobject]@{Name=$_;Url="http://127.0.0.1:$port/$_"}}))
+Check 'transfer' (($got|ForEach-Object {$_.Name+'='+$_.OK}) -join ',') 'big=True,short=True,stall=False'
 # Состояние и атомарная запись
 $tmp=Join-Path ([IO.Path]::GetTempPath()) ('z2-'+[guid]::NewGuid().ToString('N'));[void][IO.Directory]::CreateDirectory($tmp)
 try{
